@@ -1262,6 +1262,9 @@ export function serializeTimelineEventEntity(obj: T.Input<T.TimelineEventEntity>
   if (obj.reference !== undefined && obj.reference !== null) {
     xml += serializeString('reference', String(obj.reference));
   }
+  if (obj.number !== undefined && obj.number !== null) {
+    xml += serializeNumber('number', obj.number);
+  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -1339,6 +1342,9 @@ export function serializeTimelineEvent(obj: T.Input<T.TimelineEvent>, elemName: 
   }
   if (obj.createdTs !== undefined && obj.createdTs !== null) {
     xml += serializeString('createdTs', obj.createdTs.toISOString());
+  }
+  if (obj.role !== undefined && obj.role !== null) {
+    xml += serializeString('role', String(obj.role));
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -3184,6 +3190,155 @@ export function serializeTimelineEventConditionList(obj: T.Input<T.TimelineEvent
     for (const item of obj.condition) {
       xml += serializeTimelineEventCondition(item, 'condition');
     }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobBooleanAnswer(obj: T.Input<T.JobBooleanAnswer>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.value !== undefined && obj.value !== null) {
+    xml += serializeBoolean('value', obj.value);
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobAnswer(obj: T.Input<T.JobAnswer>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.questionId !== undefined && obj.questionId !== null) {
+    xml += serializeString('questionId', String(obj.questionId));
+  }
+  if (obj.type !== undefined && obj.type !== null) {
+    xml += serializeString('type', String(obj.type));
+  }
+  if (obj.booleanAnswer !== undefined && obj.booleanAnswer !== null) {
+    xml += serializeJobBooleanAnswer(obj.booleanAnswer, 'booleanAnswer');
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobAnswerList(obj: T.Input<T.JobAnswerList>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.answer !== undefined && obj.answer !== null) {
+    for (const item of obj.answer) {
+      xml += serializeJobAnswer(item, 'answer');
+    }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobBooleanQuestion(obj: T.Input<T.JobBooleanQuestion>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.yesLabel !== undefined && obj.yesLabel !== null) {
+    xml += serializeString('yesLabel', String(obj.yesLabel));
+  }
+  if (obj.noLabel !== undefined && obj.noLabel !== null) {
+    xml += serializeString('noLabel', String(obj.noLabel));
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobQuestion(obj: T.Input<T.JobQuestion>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.id !== undefined && obj.id !== null) {
+    xml += serializeString('id', String(obj.id));
+  }
+  if (obj.type !== undefined && obj.type !== null) {
+    xml += serializeString('type', String(obj.type));
+  }
+  if (obj.role !== undefined && obj.role !== null) {
+    xml += serializeString('role', String(obj.role));
+  }
+  if (obj.title !== undefined && obj.title !== null) {
+    xml += serializeString('title', String(obj.title));
+  }
+  if (obj.message !== undefined && obj.message !== null) {
+    xml += serializeString('message', String(obj.message));
+  }
+  if (obj.booleanQuestion !== undefined && obj.booleanQuestion !== null) {
+    xml += serializeJobBooleanQuestion(obj.booleanQuestion, 'booleanQuestion');
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobQuestionList(obj: T.Input<T.JobQuestionList>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.question !== undefined && obj.question !== null) {
+    for (const item of obj.question) {
+      xml += serializeJobQuestion(item, 'question');
+    }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobMessage(obj: T.Input<T.JobMessage>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.role !== undefined && obj.role !== null) {
+    xml += serializeString('role', String(obj.role));
+  }
+  if (obj.message !== undefined && obj.message !== null) {
+    xml += serializeString('message', String(obj.message));
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobMessageList(obj: T.Input<T.JobMessageList>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.message !== undefined && obj.message !== null) {
+    for (const item of obj.message) {
+      xml += serializeJobMessage(item, 'message');
+    }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobLogList(obj: T.Input<T.JobLogList>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.log !== undefined && obj.log !== null) {
+    for (const item of obj.log) {
+      xml += serializeJobMessage(item, 'log');
+    }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeJobFeedback(obj: T.Input<T.JobFeedback>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.state !== undefined && obj.state !== null) {
+    xml += serializeString('state', String(obj.state));
+  }
+  if (obj.summary !== undefined && obj.summary !== null) {
+    xml += serializeString('summary', String(obj.summary));
+  }
+  if (obj.messages !== undefined && obj.messages !== null) {
+    xml += `<${NS_PREFIX}:messages>`;
+    for (const item of obj.messages) {
+      xml += serializeJobMessage(item, 'message');
+    }
+    xml += `</${NS_PREFIX}:messages>`;
+  }
+  if (obj.logs !== undefined && obj.logs !== null) {
+    xml += `<${NS_PREFIX}:logs>`;
+    for (const item of obj.logs) {
+      xml += serializeJobMessage(item, 'log');
+    }
+    xml += `</${NS_PREFIX}:logs>`;
+  }
+  if (obj.questions !== undefined && obj.questions !== null) {
+    xml += `<${NS_PREFIX}:questions>`;
+    for (const item of obj.questions) {
+      xml += serializeJobQuestion(item, 'question');
+    }
+    xml += `</${NS_PREFIX}:questions>`;
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -5553,6 +5708,9 @@ export function serializeCancelOrderV2Request(obj: T.Input<T.CancelOrderV2Reques
   if (obj.orderId !== undefined && obj.orderId !== null) {
     xml += serializeString('orderId', String(obj.orderId));
   }
+  if (obj.reason !== undefined && obj.reason !== null) {
+    xml += serializeString('reason', String(obj.reason));
+  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -5583,6 +5741,9 @@ export function serializePayInvoiceRequest(obj: T.Input<T.PayInvoiceRequest>, el
       xml += serializePayment(item, 'payment');
     }
     xml += `</${NS_PREFIX}:paymentList>`;
+  }
+  if (obj.extInvoiceId !== undefined && obj.extInvoiceId !== null) {
+    xml += serializeString('extInvoiceId', String(obj.extInvoiceId));
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -8940,6 +9101,13 @@ export function serializePurchaseOrderV2(obj: T.Input<T.PurchaseOrderV2>, elemNa
   if (obj.deliveryAddress !== undefined && obj.deliveryAddress !== null) {
     xml += serializeAddress(obj.deliveryAddress, 'deliveryAddress');
   }
+  if (obj.timelineEvents !== undefined && obj.timelineEvents !== null) {
+    xml += `<${NS_PREFIX}:timelineEvents>`;
+    for (const item of obj.timelineEvents) {
+      xml += serializeTimelineEvent(item, 'event');
+    }
+    xml += `</${NS_PREFIX}:timelineEvents>`;
+  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -9027,6 +9195,25 @@ export function serializeGetPurchaseOrdersV2Request(obj: T.Input<T.GetPurchaseOr
   }
   if (obj.includeLineList !== undefined && obj.includeLineList !== null) {
     xml += serializeBoolean('includeLineList', obj.includeLineList);
+  }
+  if (obj.includeLastMailTimelineEvents !== undefined && obj.includeLastMailTimelineEvents !== null) {
+    xml += serializeBoolean('includeLastMailTimelineEvents', obj.includeLastMailTimelineEvents);
+  }
+  if (obj.lastMailTimelineEventsFilter !== undefined && obj.lastMailTimelineEventsFilter !== null) {
+    xml += serializeTimelineEventSubFilter(obj.lastMailTimelineEventsFilter, 'lastMailTimelineEventsFilter');
+  }
+  if (obj.includeOtherTimelineEvents !== undefined && obj.includeOtherTimelineEvents !== null) {
+    xml += serializeBoolean('includeOtherTimelineEvents', obj.includeOtherTimelineEvents);
+  }
+  if (obj.otherTimelineEventsFilter !== undefined && obj.otherTimelineEventsFilter !== null) {
+    xml += serializeTimelineEventSubFilter(obj.otherTimelineEventsFilter, 'otherTimelineEventsFilter');
+  }
+  if (obj.timelineEventConditions !== undefined && obj.timelineEventConditions !== null) {
+    xml += `<${NS_PREFIX}:timelineEventConditions>`;
+    for (const item of obj.timelineEventConditions) {
+      xml += serializeTimelineEventCondition(item, 'condition');
+    }
+    xml += `</${NS_PREFIX}:timelineEventConditions>`;
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -9158,6 +9345,9 @@ export function serializeSavePurchaseOrderV2(obj: T.Input<T.SavePurchaseOrderV2>
   }
   if (obj.deliveryAddressId !== undefined && obj.deliveryAddressId !== null) {
     xml += serializeString('deliveryAddressId', String(obj.deliveryAddressId));
+  }
+  if (obj.cancelReason !== undefined && obj.cancelReason !== null) {
+    xml += serializeString('cancelReason', String(obj.cancelReason));
   }
   if (obj.lineList !== undefined && obj.lineList !== null) {
     xml += `<${NS_PREFIX}:lineList>`;
@@ -12612,6 +12802,55 @@ export function serializeStartAutomaticDormantArticleCountRequest(obj: T.Input<T
   return xml;
 }
 
+export function serializeRecipientList(obj: T.Input<T.RecipientList>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.recipient !== undefined && obj.recipient !== null) {
+    for (const item of obj.recipient) {
+      xml += serializeString('recipient', String(item));
+    }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeSendMailRequest(obj: T.Input<T.SendMailRequest>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.idempotencyKey !== undefined && obj.idempotencyKey !== null) {
+    xml += serializeString('idempotencyKey', String(obj.idempotencyKey));
+  }
+  if (obj.entity !== undefined && obj.entity !== null) {
+    xml += serializeTimelineEventEntity(obj.entity, 'entity');
+  }
+  if (obj.recipients !== undefined && obj.recipients !== null) {
+    xml += `<${NS_PREFIX}:recipients>`;
+    for (const item of obj.recipients) {
+      xml += serializeString('recipient', String(item));
+    }
+    xml += `</${NS_PREFIX}:recipients>`;
+  }
+  if (obj.emailTemplateId !== undefined && obj.emailTemplateId !== null) {
+    xml += serializeString('emailTemplateId', String(obj.emailTemplateId));
+  }
+  if (obj.countryCode !== undefined && obj.countryCode !== null) {
+    xml += serializeNumber('countryCode', obj.countryCode);
+  }
+  if (obj.customText !== undefined && obj.customText !== null) {
+    xml += serializeString('customText', String(obj.customText));
+  }
+  if (obj.consolidationMode !== undefined && obj.consolidationMode !== null) {
+    xml += serializeString('consolidationMode', String(obj.consolidationMode));
+  }
+  if (obj.answers !== undefined && obj.answers !== null) {
+    xml += `<${NS_PREFIX}:answers>`;
+    for (const item of obj.answers) {
+      xml += serializeJobAnswer(item, 'answer');
+    }
+    xml += `</${NS_PREFIX}:answers>`;
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
 export function serializegetSalesPriceListResponse(obj: T.Input<T.getSalesPriceListResponse>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.salesPrice !== undefined && obj.salesPrice !== null) {
@@ -14797,6 +15036,18 @@ export function serializeStartAutomaticDormantArticleCountResponse(obj: T.Input<
   return xml;
 }
 
+export function serializeSendMailResponse(obj: T.Input<T.SendMailResponse>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.idempotencyResult !== undefined && obj.idempotencyResult !== null) {
+    xml += serializeString('idempotencyResult', String(obj.idempotencyResult));
+  }
+  if (obj.jobFeedback !== undefined && obj.jobFeedback !== null) {
+    xml += serializeJobFeedback(obj.jobFeedback, 'jobFeedback');
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
 export function serializeRequestDateFilter(obj: T.Input<T.RequestDateFilter>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.fromFinancialDate !== undefined && obj.fromFinancialDate !== null) {
@@ -15276,6 +15527,9 @@ export function serializeConfigurationItem(obj: T.Input<T.ConfigurationItem>, el
   }
   if (obj.per !== undefined && obj.per !== null) {
     xml += serializeString('per', String(obj.per));
+  }
+  if (obj.printLayoutKind !== undefined && obj.printLayoutKind !== null) {
+    xml += serializeString('printLayoutKind', String(obj.printLayoutKind));
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -22717,6 +22971,53 @@ export function serializeGetTimelineEventsRequest(obj: T.Input<T.GetTimelineEven
   return xml;
 }
 
+export function serializeTimelineEventMetaGroupList(obj: T.Input<T.TimelineEventMetaGroupList>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.group !== undefined && obj.group !== null) {
+    for (const item of obj.group) {
+      xml += serializeString('group', String(item));
+    }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeTimelineEventMetaValues(obj: T.Input<T.TimelineEventMetaValues>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.type !== undefined && obj.type !== null) {
+    xml += serializeString('type', String(obj.type));
+  }
+  if (obj.groups !== undefined && obj.groups !== null) {
+    xml += `<${NS_PREFIX}:groups>`;
+    for (const item of obj.groups) {
+      xml += serializeString('group', String(item));
+    }
+    xml += `</${NS_PREFIX}:groups>`;
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeTimelineEventMetaValuesList(obj: T.Input<T.TimelineEventMetaValuesList>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.metaValues !== undefined && obj.metaValues !== null) {
+    for (const item of obj.metaValues) {
+      xml += serializeTimelineEventMetaValues(item, 'metaValues');
+    }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeGetTimelineEventMetaRequest(obj: T.Input<T.GetTimelineEventMetaRequest>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.filter !== undefined && obj.filter !== null) {
+    xml += serializeTimelineEventFilter(obj.filter, 'filter');
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
 export function serializereportError(obj: T.Input<T.reportError>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.code !== undefined && obj.code !== null) {
@@ -22815,8 +23116,8 @@ export function serializeExecuteReportPresetRequest(obj: T.Input<T.ExecuteReport
   if (obj.presetId !== undefined && obj.presetId !== null) {
     xml += serializeString('presetId', String(obj.presetId));
   }
-  if (obj.queryFiltersJson !== undefined && obj.queryFiltersJson !== null) {
-    xml += serializeString('queryFiltersJson', String(obj.queryFiltersJson));
+  if (obj.inputsJson !== undefined && obj.inputsJson !== null) {
+    xml += serializeString('inputsJson', String(obj.inputsJson));
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -23055,6 +23356,19 @@ export function serializeGetTimelineEventsResponse(obj: T.Input<T.GetTimelineEve
       xml += serializeTimelineEvent(item, 'event');
     }
     xml += `</${NS_PREFIX}:events>`;
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeGetTimelineEventMetaResponse(obj: T.Input<T.GetTimelineEventMetaResponse>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.metaValuesList !== undefined && obj.metaValuesList !== null) {
+    xml += `<${NS_PREFIX}:metaValuesList>`;
+    for (const item of obj.metaValuesList) {
+      xml += serializeTimelineEventMetaValues(item, 'metaValues');
+    }
+    xml += `</${NS_PREFIX}:metaValuesList>`;
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -23606,6 +23920,25 @@ export function serializeGetSalesRepeatTemplatesRequest(obj: T.Input<T.GetSalesR
   if (obj.includeLineList !== undefined && obj.includeLineList !== null) {
     xml += serializeBoolean('includeLineList', obj.includeLineList);
   }
+  if (obj.includeLastMailTimelineEvents !== undefined && obj.includeLastMailTimelineEvents !== null) {
+    xml += serializeBoolean('includeLastMailTimelineEvents', obj.includeLastMailTimelineEvents);
+  }
+  if (obj.lastMailTimelineEventsFilter !== undefined && obj.lastMailTimelineEventsFilter !== null) {
+    xml += serializeTimelineEventSubFilter(obj.lastMailTimelineEventsFilter, 'lastMailTimelineEventsFilter');
+  }
+  if (obj.includeOtherTimelineEvents !== undefined && obj.includeOtherTimelineEvents !== null) {
+    xml += serializeBoolean('includeOtherTimelineEvents', obj.includeOtherTimelineEvents);
+  }
+  if (obj.otherTimelineEventsFilter !== undefined && obj.otherTimelineEventsFilter !== null) {
+    xml += serializeTimelineEventSubFilter(obj.otherTimelineEventsFilter, 'otherTimelineEventsFilter');
+  }
+  if (obj.timelineEventConditions !== undefined && obj.timelineEventConditions !== null) {
+    xml += `<${NS_PREFIX}:timelineEventConditions>`;
+    for (const item of obj.timelineEventConditions) {
+      xml += serializeTimelineEventCondition(item, 'condition');
+    }
+    xml += `</${NS_PREFIX}:timelineEventConditions>`;
+  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -23876,6 +24209,13 @@ export function serializeSalesRepeatTemplate(obj: T.Input<T.SalesRepeatTemplate>
   if (obj.orderCategoryNumber !== undefined && obj.orderCategoryNumber !== null) {
     xml += serializeNumber('orderCategoryNumber', obj.orderCategoryNumber);
   }
+  if (obj.timelineEvents !== undefined && obj.timelineEvents !== null) {
+    xml += `<${NS_PREFIX}:timelineEvents>`;
+    for (const item of obj.timelineEvents) {
+      xml += serializeTimelineEvent(item, 'event');
+    }
+    xml += `</${NS_PREFIX}:timelineEvents>`;
+  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -24058,6 +24398,9 @@ export function serializePauseSalesRepeatTemplatesRequest(obj: T.Input<T.PauseSa
   if (obj.restartAfterDate !== undefined && obj.restartAfterDate !== null) {
     xml += serializeString('restartAfterDate', obj.restartAfterDate.toISOString().substring(0, 10));
   }
+  if (obj.reason !== undefined && obj.reason !== null) {
+    xml += serializeString('reason', String(obj.reason));
+  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -24074,6 +24417,9 @@ export function serializeRestartSalesRepeatTemplatesRequest(obj: T.Input<T.Resta
     }
     xml += `</${NS_PREFIX}:templateIds>`;
   }
+  if (obj.reason !== undefined && obj.reason !== null) {
+    xml += serializeString('reason', String(obj.reason));
+  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -24089,6 +24435,9 @@ export function serializeStopSalesRepeatTemplatesRequest(obj: T.Input<T.StopSale
       xml += serializeString('id', String(item));
     }
     xml += `</${NS_PREFIX}:templateIds>`;
+  }
+  if (obj.reason !== undefined && obj.reason !== null) {
+    xml += serializeString('reason', String(obj.reason));
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -25228,6 +25577,9 @@ export function serializeProposal(obj: T.Input<T.Proposal>, elemName: string): s
       xml += serializeTimelineEvent(item, 'event');
     }
     xml += `</${NS_PREFIX}:timelineEvents>`;
+  }
+  if (obj.versionNumber !== undefined && obj.versionNumber !== null) {
+    xml += serializeNumber('versionNumber', obj.versionNumber);
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -26422,6 +26774,13 @@ export function serializePackingSlip(obj: T.Input<T.PackingSlip>, elemName: stri
   if (obj.isBasedOnSalesOrder !== undefined && obj.isBasedOnSalesOrder !== null) {
     xml += serializeBoolean('isBasedOnSalesOrder', obj.isBasedOnSalesOrder);
   }
+  if (obj.timelineEvents !== undefined && obj.timelineEvents !== null) {
+    xml += `<${NS_PREFIX}:timelineEvents>`;
+    for (const item of obj.timelineEvents) {
+      xml += serializeTimelineEvent(item, 'event');
+    }
+    xml += `</${NS_PREFIX}:timelineEvents>`;
+  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -26588,6 +26947,25 @@ export function serializeGetPackingSlipsRequest(obj: T.Input<T.GetPackingSlipsRe
   if (obj.includeQueuedSnapshots !== undefined && obj.includeQueuedSnapshots !== null) {
     xml += serializeBoolean('includeQueuedSnapshots', obj.includeQueuedSnapshots);
   }
+  if (obj.includeLastMailTimelineEvents !== undefined && obj.includeLastMailTimelineEvents !== null) {
+    xml += serializeBoolean('includeLastMailTimelineEvents', obj.includeLastMailTimelineEvents);
+  }
+  if (obj.lastMailTimelineEventsFilter !== undefined && obj.lastMailTimelineEventsFilter !== null) {
+    xml += serializeTimelineEventSubFilter(obj.lastMailTimelineEventsFilter, 'lastMailTimelineEventsFilter');
+  }
+  if (obj.includeOtherTimelineEvents !== undefined && obj.includeOtherTimelineEvents !== null) {
+    xml += serializeBoolean('includeOtherTimelineEvents', obj.includeOtherTimelineEvents);
+  }
+  if (obj.otherTimelineEventsFilter !== undefined && obj.otherTimelineEventsFilter !== null) {
+    xml += serializeTimelineEventSubFilter(obj.otherTimelineEventsFilter, 'otherTimelineEventsFilter');
+  }
+  if (obj.timelineEventConditions !== undefined && obj.timelineEventConditions !== null) {
+    xml += `<${NS_PREFIX}:timelineEventConditions>`;
+    for (const item of obj.timelineEventConditions) {
+      xml += serializeTimelineEventCondition(item, 'condition');
+    }
+    xml += `</${NS_PREFIX}:timelineEventConditions>`;
+  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -26626,6 +27004,9 @@ export function serializeCancelPackingSlipRequest(obj: T.Input<T.CancelPackingSl
   }
   if (obj.workplaceKey !== undefined && obj.workplaceKey !== null) {
     xml += serializeWorkplaceIdentifier(obj.workplaceKey, 'workplaceKey');
+  }
+  if (obj.reason !== undefined && obj.reason !== null) {
+    xml += serializeString('reason', String(obj.reason));
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -26700,6 +27081,36 @@ export function serializeGetOrderQueueRequest(obj: T.Input<T.GetOrderQueueReques
   }
   if (obj.latestOnly !== undefined && obj.latestOnly !== null) {
     xml += serializeBoolean('latestOnly', obj.latestOnly);
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeInvoiceLaterRequest(obj: T.Input<T.InvoiceLaterRequest>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.idempotencyKey !== undefined && obj.idempotencyKey !== null) {
+    xml += serializeString('idempotencyKey', String(obj.idempotencyKey));
+  }
+  if (obj.orderId !== undefined && obj.orderId !== null) {
+    xml += serializeString('orderId', String(obj.orderId));
+  }
+  if (obj.versionNumber !== undefined && obj.versionNumber !== null) {
+    xml += serializeNumber('versionNumber', obj.versionNumber);
+  }
+  if (obj.changeCounter !== undefined && obj.changeCounter !== null) {
+    xml += serializeNumber('changeCounter', obj.changeCounter);
+  }
+  if (obj.employeeNumber !== undefined && obj.employeeNumber !== null) {
+    xml += serializeNumber('employeeNumber', obj.employeeNumber);
+  }
+  if (obj.workplaceKey !== undefined && obj.workplaceKey !== null) {
+    xml += serializeWorkplaceIdentifier(obj.workplaceKey, 'workplaceKey');
+  }
+  if (obj.packingSlip !== undefined && obj.packingSlip !== null) {
+    xml += serializePackingSlipInput(obj.packingSlip, 'packingSlip');
+  }
+  if (obj.costPlace !== undefined && obj.costPlace !== null) {
+    xml += serializeString('costPlace', String(obj.costPlace));
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -27514,6 +27925,27 @@ export function serializeGetOrderQueueResponse(obj: T.Input<T.GetOrderQueueRespo
   }
   if (obj.lastOrder !== undefined && obj.lastOrder !== null) {
     xml += serializeOrder(obj.lastOrder, 'lastOrder');
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeInvoiceLaterResponse(obj: T.Input<T.InvoiceLaterResponse>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.idempotencyResult !== undefined && obj.idempotencyResult !== null) {
+    xml += serializeString('idempotencyResult', String(obj.idempotencyResult));
+  }
+  if (obj.resultCode !== undefined && obj.resultCode !== null) {
+    xml += serializeString('resultCode', String(obj.resultCode));
+  }
+  if (obj.errorMessage !== undefined && obj.errorMessage !== null) {
+    xml += serializeString('errorMessage', String(obj.errorMessage));
+  }
+  if (obj.packingSlip !== undefined && obj.packingSlip !== null) {
+    xml += serializePackingSlip(obj.packingSlip, 'packingSlip');
+  }
+  if (obj.processorResult !== undefined && obj.processorResult !== null) {
+    xml += serializeSalesProcessorResult(obj.processorResult, 'processorResult');
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -31361,6 +31793,12 @@ export function serializeStartAutomaticDormantArticleCountBody(request: T.Input<
   return xml;
 }
 
+export function serializeSendMailBody(request: T.Input<T.SendMailRequest>): string {
+  let xml = '';
+  xml += serializeSendMailRequest(request!, 'request');
+  return xml;
+}
+
 export function serializeGetConfigurationBody(request: T.Input<T.GetConfigurationRequest>): string {
   let xml = '';
   xml += serializeGetConfigurationRequest(request!, 'request');
@@ -32121,6 +32559,12 @@ export function serializeGetTimelineEventsBody(request: T.Input<T.GetTimelineEve
   return xml;
 }
 
+export function serializeGetTimelineEventMetaBody(request: T.Input<T.GetTimelineEventMetaRequest>): string {
+  let xml = '';
+  xml += serializeGetTimelineEventMetaRequest(request!, 'request');
+  return xml;
+}
+
 export function serializeGetReportQuerySourcesBody(request: T.Input<T.GetReportQuerySourcesRequest>): string {
   let xml = '';
   xml += serializeGetReportQuerySourcesRequest(request!, 'request');
@@ -32553,6 +32997,12 @@ export function serializeGetPackingSlipQueueBody(request: T.Input<T.GetPackingSl
 export function serializeGetOrderQueueBody(request: T.Input<T.GetOrderQueueRequest>): string {
   let xml = '';
   xml += serializeGetOrderQueueRequest(request!, 'request');
+  return xml;
+}
+
+export function serializeInvoiceLaterBody(request: T.Input<T.InvoiceLaterRequest>): string {
+  let xml = '';
+  xml += serializeInvoiceLaterRequest(request!, 'request');
   return xml;
 }
 

@@ -44,11 +44,13 @@ export type TurnoverGroupType = 'TURNOVER-GROUP-TYPE-TURNOVER' | 'TURNOVER-GROUP
 
 export type IdempotencyResult = 'IDEMPOTENCY-RESULT-ORIGINAL-RESPONSE' | 'IDEMPOTENCY-RESULT-REPLAY-RESPONSE';
 
-export type TimelineEventEntityType = 'ORDER' | 'INVOICE' | 'RECEIPT' | 'PROPOSAL' | 'CONTRACT' | 'PACKING-SLIP' | 'PURCHASE-ORDER' | 'PURCHASE-DELIVERY' | 'INTERBRANCH-ORDER' | 'INTERBRANCH-SHIPMENT' | 'INTERBRANCH-DELIVERY';
+export type TimelineEventEntityType = 'ORDER' | 'INVOICE' | 'RECEIPT' | 'PROPOSAL' | 'CONTRACT' | 'PACKING-SLIP' | 'PURCHASE-ORDER' | 'PURCHASE-DELIVERY' | 'INTERBRANCH-ORDER' | 'INTERBRANCH-SHIPMENT' | 'INTERBRANCH-DELIVERY' | 'ARTICLE' | 'RELATION' | 'EMPLOYEE';
 
 export type TimelineEventCategory = 'MAIL' | 'SIGNING' | 'DIRECT-DEBIT' | 'LIFE-CYCLE' | 'OTHER';
 
-export type TimelineEventType = 'MAIL-SENT' | 'MAIL-DELIVERED' | 'MAIL-OPENED' | 'MAIL-FAILED' | 'MAIL-REJECTED' | 'MAIL-COMPLAINED' | 'MAIL-BOUNCED' | 'SIGNING-CREATED' | 'SIGNING-SENT' | 'SIGNING-OPENED' | 'SIGNING-APPROVED' | 'SIGNING-REJECTED' | 'SIGNING-EXPIRED' | 'DIRECT-DEBIT-SENT' | 'DIRECT-DEBIT-PAID' | 'DIRECT-DEBIT-REFUNDED' | 'DIRECT-DEBIT-FAILED' | 'SALES-CREATED' | 'SALES-UPDATED' | 'SALES-TRANSFORMED' | 'SALES-GENERATED' | 'PURCHASE-CREATED' | 'PURCHASE-UPDATED' | 'PURCHASE-TRANSFORMED' | 'INTERBRANCH-CREATED' | 'INTERBRANCH-UPDATED' | 'INTERBRANCH-TRANSFORMED' | 'PRINTED' | 'INVOICE-REMINDER-CREATED' | 'CONTACTED';
+export type TimelineEventType = 'MAIL-SENT' | 'MAIL-DELIVERED' | 'MAIL-OPENED' | 'MAIL-FAILED' | 'MAIL-REJECTED' | 'MAIL-COMPLAINED' | 'MAIL-BOUNCED' | 'SIGNING-CREATED' | 'SIGNING-SENT' | 'SIGNING-OPENED' | 'SIGNING-APPROVED' | 'SIGNING-REJECTED' | 'SIGNING-EXPIRED' | 'DIRECT-DEBIT-SENT' | 'DIRECT-DEBIT-PAID' | 'DIRECT-DEBIT-REFUNDED' | 'DIRECT-DEBIT-FAILED' | 'SALES-CREATED' | 'SALES-UPDATED' | 'SALES-TRANSFORMED' | 'SALES-GENERATED' | 'SALES-CANCELLED' | 'SALES-UNCANCELLED' | 'SALES-CREDITED' | 'SALES-CONTRACT-PAUSED' | 'SALES-CONTRACT-RESUMED' | 'SALES-CONTRACT-STOPPED' | 'PURCHASE-CREATED' | 'PURCHASE-UPDATED' | 'PURCHASE-TRANSFORMED' | 'PURCHASE-CANCELLED' | 'PURCHASE-UNCANCELLED' | 'INTERBRANCH-CREATED' | 'INTERBRANCH-UPDATED' | 'INTERBRANCH-TRANSFORMED' | 'PRINTED' | 'INVOICE-REMINDER-CREATED' | 'CONTACTED' | 'CHECKED';
+
+export type TimelineEventRole = 'DEFAULT' | 'INFORMATIVE' | 'SUCCESS' | 'CAUTION' | 'DESTRUCTIVE';
 
 export type ContractFrequency = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY' | 'CUSTOMPERIOD' | 'ONCE';
 
@@ -85,6 +87,12 @@ export type TimelineEventDataPredicateOperator = 'EXISTS' | 'NOT-EXISTS' | 'EQUA
 export type TimelineEventConditionMatch = 'EXISTS' | 'NOT-EXISTS';
 
 export type ArticleContractLineType = 'ORDER' | 'INVOICE';
+
+export type JobState = 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'INTERACTION-REQUIRED';
+
+export type JobMessageRole = 'INFORMATION' | 'CAUTION' | 'DESTRUCTIVE';
+
+export type JobQuestionType = 'BOOLEAN';
 
 export type LogMistakeResult = 'LOG-MISTAKE-OK' | 'LOG-MISTAKE-NOTHING-TO-LOG' | 'LOG-MISTAKE-FAILED';
 
@@ -338,9 +346,13 @@ export type SaveArticleComponentsResult = 'OK' | 'FAILED-INVALID-ARTICLE-NUMBER'
 
 export type StartAutomaticDormantArticleCountResult = 'OK' | 'UNAUTHORIZED' | 'DATABASE-UNAVAILABLE';
 
+export type MailConsolidationMode = 'NONE' | 'PACKING-SLIP' | 'ARTICLE' | 'ARTICLE-IGNORE-RETURNS' | 'TURNOVER-GROUP' | 'VAT-GROUP';
+
 export type LayoutRenderType = 'PDF' | 'PNG' | 'JPEG';
 
 export type EmailTemplateContentType = 'TEXT' | 'HTML';
+
+export type PrintLayoutKind = 'ALL' | 'ARTICLE' | 'RELATION' | 'EMPLOYEE' | 'REGISTER-RECEIPT' | 'INVOICE' | 'TABLE-ORDER-RECEIPT' | 'INTERMEDIATE-ORDER-RECEIPT' | 'SALE-ORDER' | 'SALE-PACKING-RECEIPT' | 'TICKET' | 'ORDER-TICKET' | 'TICKETCOUNTER-TICKET' | 'DEPOSIT-SLIP' | 'PURCHASE-DELIVERY' | 'PURCHASE-ORDER' | 'PARTIAL-PAYMENT' | 'QUOTATION' | 'MENU-PLANNING' | 'ORDER-SLIP' | 'WEBHOOK-RECEIPT-FOOTER' | 'VOUCHER-ISSUANCE' | 'RETURN-SLIP' | 'ARTICLE-PRICE-BARCODE';
 
 export type ConfigurationPer = 'CONFIGURATION-PER-GLOBAL' | 'CONFIGURATION-PER-BRANCH' | 'CONFIGURATION-PER-WORKPLACE';
 
@@ -452,7 +464,7 @@ export type VoucherUseRelation = 'REQUIRED' | 'IF-SELECTED' | 'NO';
 
 export type VoucherLineType = 'ARTICLE' | 'TURNOVER-GROUP' | 'SALES-PROMOTIONS';
 
-export type GiftcardResult = 'RESULT-OK' | 'RESULT-GIFTCARD-UNKNOWN' | 'RESULT-GIFTCARD-NOT-ACTIVE' | 'RESULT-GIFTCARD-EXPIRED' | 'RESULT-GIFTCARD-NOT-VALID-FOR-BRANCH' | 'RESULT-GIFTCARD-UNSUFFICIENT-BALANCE' | 'RESULT-GIFTCARD-INVALID-DEVALUATE-AMOUNT' | 'RESULT-GIFTCARD-CARDNUMMER-ALREADY-TAKEN' | 'RESULT-GIFTCARD-UNKNOWN-RELATION' | 'RESULT-GIFTCARD-INVALID-RELOAD-AMOUNT' | 'RESULT-GIFTCARD-UNABLE-TO-RELOAD' | 'RESULT-GIFTCARD-OFFLINE-NOT-ALLOWED';
+export type GiftcardResult = 'RESULT-OK' | 'RESULT-GIFTCARD-UNKNOWN' | 'RESULT-GIFTCARD-NOT-ACTIVE' | 'RESULT-GIFTCARD-EXPIRED' | 'RESULT-GIFTCARD-NOT-VALID-FOR-BRANCH' | 'RESULT-GIFTCARD-UNSUFFICIENT-BALANCE' | 'RESULT-GIFTCARD-INVALID-DEVALUATE-AMOUNT' | 'RESULT-GIFTCARD-CARDNUMMER-ALREADY-TAKEN' | 'RESULT-GIFTCARD-UNKNOWN-RELATION' | 'RESULT-GIFTCARD-INVALID-RELOAD-AMOUNT' | 'RESULT-GIFTCARD-UNABLE-TO-RELOAD' | 'RESULT-GIFTCARD-OFFLINE-NOT-ALLOWED' | 'RESULT-GIFTCARD-PAYMENT-NOT-ALLOWED';
 
 export type GiftcardBookingType = 'INITIAL-VALUE' | 'CREATION' | 'RELOAD' | 'DEVALUATE' | 'PAYMENT' | 'REMIT' | 'DEACTIVATE' | 'START-BALANCE' | 'RESTITUTION' | 'REACTIVATE' | 'RELATION-CHANGE' | 'CORRECTION';
 
@@ -474,7 +486,7 @@ export type ReportTurnoverSource = 'REPORT-TURNOVER-SOURCE-INVOICE' | 'REPORT-TU
 
 export type PaymentSourceType = 'PAYMENT-SOURCE-TYPE-RECEIPT' | 'PAYMENT-SOURCE-TYPE-CREDIT-RECEIPT' | 'PAYMENT-SOURCE-TYPE-CASH-INFLOW' | 'PAYMENT-SOURCE-TYPE-CASH-OUTFLOW' | 'PAYMENT-SOURCE-TYPE-PAYMENT-METHOD-TRANSFER' | 'PAYMENT-SOURCE-TYPE-INVOICE' | 'PAYMENT-SOURCE-TYPE-DIRECT-INVOICE' | 'PAYMENT-SOURCE-TYPE-CREDIT-INVOICE' | 'PAYMENT-SOURCE-TYPE-REPEATING-INVOICE' | 'PAYMENT-SOURCE-TYPE-EXTERNAL-INVOICE' | 'PAYMENT-SOURCE-TYPE-SALES-ORDER' | 'PAYMENT-SOURCE-TYPE-REPEAT-SALES-ORDER' | 'PAYMENT-SOURCE-TYPE-EXTERNAL-SALES-ORDER' | 'PAYMENT-SOURCE-TYPE-TABLE-ORDER' | 'PAYMENT-SOURCE-TYPE-CAFETERIA-ORDER' | 'PAYMENT-SOURCE-TYPE-UNKNOWN';
 
-export type ReportPrintableFinancialTotalsOption = 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-ACCOUNT-NUMBERS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-RETURNS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-RETURNS-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-POINTS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-DRAWER-OPENINGS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-DRAWER-OPENINGS-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CASH-INFLOW-OUTFLOW' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-DISCOUNTS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-OPEN-TABLES' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CANCELLED-ORDERS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CANCELLED-ORDERS-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-MISTAKES' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-MISTAKES-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-POS-CLOSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-POS-CLOSED-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CASH-COUNTS-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CONDENSE-EFT' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-EFT-REFUNDS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-EMPLOYEES' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-AVERAGE-SPENDING' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-HIDE-TURNOVER-GROUPS';
+export type ReportPrintableFinancialTotalsOption = 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-ACCOUNT-NUMBERS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-RETURNS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-RETURNS-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-POINTS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-DRAWER-OPENINGS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-DRAWER-OPENINGS-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CASH-INFLOW-OUTFLOW' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-DISCOUNTS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-OPEN-TABLES' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CANCELLED-ORDERS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CANCELLED-ORDERS-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-MISTAKES' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-MISTAKES-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-POS-CLOSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-POS-CLOSED-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CASH-COUNTS-CONDENSED' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CONDENSE-EFT' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-EFT-REFUNDS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-EMPLOYEES' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-AVERAGE-SPENDING' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-HIDE-TURNOVER-GROUPS' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CONDENSE-KIOSK' | 'REPORT-PRINTABLE-FINANCIAL-TOTALS-OPTION-CONDENSE-MOBILE';
 
 /**
  * - `RAW`: Means that the timeline events are saved as is.
@@ -577,6 +589,8 @@ export type ProcessPackingSlipResultCode = 'OK' | 'FAILED-SPECIFIED-PACKING-SLIP
 
 export type CancelPackingSlipResult = 'OK-CANCELLED' | 'OK-CANCEL-QUEUED' | 'OK-UNCANCELLED' | 'OK-UNCANCEL-QUEUED' | 'FAILED-SPECIFIED-PACKING-SLIP-NOT-FOUND' | 'FAILED-SPECIFIED-PACKING-SLIP-NOT-CANCELABLE' | 'FAILED-SPECIFIED-PACKING-SLIP-NOT-UNCANCELABLE' | 'FAILED-WORKPLACE-SLAVES-NOT-ALLOWED';
 
+export type InvoiceLaterResultCode = 'OK' | 'FAILED-ORDER-NOT-FOUND' | 'FAILED-ORDER-CHANGED' | 'FAILED-ORDER-BEING-PAID' | 'FAILED-NOTHING-TO-INVOICE' | 'FAILED-PREPAID-POS-ORDER' | 'FAILED-NOT-DELIVERABLE' | 'FAILED-NO-RELATION' | 'FAILED-UNAUTHORIZED-ORDER-AMOUNT-EXCEEDED' | 'FAILED-CREDIT-LIMIT-EXCEEDED' | 'FAILED-COST-PLACE-REQUIRED' | 'FAILED-SALES-QUEUE-NOT-SUPPORTED' | 'FAILED-QUEUE-NOT-ALLOWED' | 'FAILED-PROCESSOR';
+
 export type WebhookAuthenticationType = 'WEBHOOK-AUTHENTICATION-TYPE-TOKEN' | 'WEBHOOK-AUTHENTICATION-TYPE-CLOUD-CREDENTIALS';
 
 export type CodeType = 'CODE-TYPE-QRCODE' | 'CODE-TYPE-BARCODE';
@@ -590,8 +604,6 @@ export type WebhookErrorType = 'WEBHOOK-ERROR-TYPE-REQUEST' | 'WEBHOOK-ERROR-TYP
 export type WebhookEvent = 'WEBHOOK-EVENT-SCAN-CODE' | 'WEBHOOK-EVENT-ADD-SESSION-LINE' | 'WEBHOOK-EVENT-UPDATE-SESSION-LINE' | 'WEBHOOK-EVENT-REMOVE-SESSION-LINE' | 'WEBHOOK-EVENT-SELECT-RELATION' | 'WEBHOOK-EVENT-CUSTOM-ACTION' | 'WEBHOOK-EVENT-START-PAYMENT' | 'WEBHOOK-EVENT-CANCEL-PAYMENT' | 'WEBHOOK-EVENT-START-SESSION' | 'WEBHOOK-EVENT-PAUSE-SESSION' | 'WEBHOOK-EVENT-RESUME-SESSION' | 'WEBHOOK-EVENT-CANCEL-SESSION';
 
 export type PrintLayoutType = 'ALL' | 'RECEIPT' | 'GRAPHICS';
-
-export type PrintLayoutKind = 'ALL' | 'ARTICLE' | 'RELATION' | 'EMPLOYEE' | 'REGISTER-RECEIPT' | 'INVOICE' | 'TABLE-ORDER-RECEIPT' | 'INTERMEDIATE-ORDER-RECEIPT' | 'SALE-ORDER' | 'SALE-PACKING-RECEIPT' | 'TICKET' | 'ORDER-TICKET' | 'TICKETCOUNTER-TICKET' | 'DEPOSIT-SLIP' | 'PURCHASE-DELIVERY' | 'PURCHASE-ORDER' | 'PARTIAL-PAYMENT' | 'QUOTATION' | 'MENU-PLANNING' | 'ORDER-SLIP' | 'WEBHOOK-RECEIPT-FOOTER' | 'VOUCHER-ISSUANCE' | 'RETURN-SLIP' | 'ARTICLE-PRICE-BARCODE';
 
 export type PrintLayoutFieldType = 'ALL' | 'DIGITAL-SIGNATURE' | 'GRAPHICS-MENU-PLANNING-RULES' | 'GRAPHICS-PICTURE' | 'GRAPHICS-RICH-TEXT' | 'GRAPHICS-RULES' | 'GRAPHICS-TEMPLATE' | 'GRAPHICS-TEXT' | 'RECEIPT-PICTURE' | 'RECEIPT-RULES' | 'RECEIPT-TEXT' | 'RECTANGLE' | 'TABLE-ORDER-FORM-RECEIPT-RULES' | 'VARYING-GRAPHICS-BARCODE' | 'VARYING-GRAPHICS-DATE' | 'VARYING-GRAPHICS-PICTURE' | 'VARYING-GRAPHICS-TEXT' | 'VARYING-RECEIPT-BARCODE' | 'VARYING-RECEIPT-DATE' | 'VARYING-RECEIPT-PICTURE' | 'VARYING-RECEIPT-TEXT' | 'WHITESPACE';
 
@@ -1108,6 +1120,7 @@ export interface TimelineEventEntity {
   yearNumber?: YearNumber;
   yearSubNumber?: YearNumberPart;
   reference?: string;
+  number?: number;
 }
 
 export interface TimelineEventEntityList {
@@ -1136,6 +1149,7 @@ export interface TimelineEvent {
   data?: string;
   eventTs: Date;
   createdTs?: Date;
+  role?: TimelineEventRole;
 }
 
 export interface TimelineEventList {
@@ -1297,13 +1311,21 @@ export interface OrderTypeList {
 
 export interface Address {
   addressId?: string;
+  /** at most 128 characters */
   name?: string;
+  /** at most 128 characters */
   contact?: string;
+  /** at most 128 characters */
   address?: string;
+  /** at most 128 characters */
   zipcode?: string;
+  /** at most 128 characters */
   city?: string;
+  /** at most 128 characters */
   country?: string;
+  /** at most 128 characters */
   label?: string;
+  /** at most 128 characters */
   companyName?: string;
   supplierInformation?: string;
 }
@@ -1775,6 +1797,59 @@ export interface TimelineEventCondition {
 
 export interface TimelineEventConditionList {
   condition?: TimelineEventCondition[];
+}
+
+export interface JobBooleanAnswer {
+  value: boolean;
+}
+
+export interface JobAnswer {
+  questionId: string;
+  type: JobQuestionType;
+  booleanAnswer?: JobBooleanAnswer;
+}
+
+export interface JobAnswerList {
+  answer?: JobAnswer[];
+}
+
+export interface JobBooleanQuestion {
+  yesLabel: string;
+  noLabel: string;
+}
+
+export interface JobQuestion {
+  id: string;
+  type: JobQuestionType;
+  role: JobMessageRole;
+  title: string;
+  message: string;
+  booleanQuestion?: JobBooleanQuestion;
+}
+
+export interface JobQuestionList {
+  question?: JobQuestion[];
+}
+
+export interface JobMessage {
+  role: JobMessageRole;
+  message: string;
+}
+
+export interface JobMessageList {
+  message?: JobMessage[];
+}
+
+export interface JobLogList {
+  log?: JobMessage[];
+}
+
+export interface JobFeedback {
+  state: JobState;
+  summary: string;
+  messages: JobMessage[];
+  logs: JobMessage[];
+  questions: JobQuestion[];
 }
 
 export interface YearNumberVersion {
@@ -2633,6 +2708,8 @@ export interface CancelOrderV2Request {
   workplace?: WorkplaceIdentifier;
   employee?: EmployeeIdentifier;
   orderId?: string;
+  /** Optional reason for cancelling or undoing the cancellation, registered in the timeline event. */
+  reason?: string;
 }
 
 export interface CancelTableOrderRequest {
@@ -2644,6 +2721,7 @@ export interface CancelTableOrderRequest {
 export interface PayInvoiceRequest {
   invoiceId?: string;
   paymentList?: Payment[];
+  extInvoiceId?: string;
 }
 
 export interface DeliverOrderRequest {
@@ -3269,6 +3347,7 @@ export interface Article {
   stockSiUnit?: string;
   specialBehaviour?: SpecialBehaviour;
   ageCheckMinimumAge?: number;
+  /** Send an empty value or `0000-00-00` to clear the date. */
   oldestBestBeforeDate?: Date;
   shelfLifeInDays?: number;
   shelfLifeInHours?: number;
@@ -3825,6 +3904,7 @@ export interface PurchaseOrderV2 {
   lineList: PurchaseOrderV2Line[];
   purchaseDeliveryNumbers: YearNumber[];
   deliveryAddress?: Address;
+  timelineEvents: TimelineEvent[];
 }
 
 export interface PurchaseOrderV2List {
@@ -3852,6 +3932,12 @@ export interface GetPurchaseOrdersV2Request {
   purchaseOrderStates?: PurchaseOrderState[];
   /** set to FALSE to exclude the lineList in the response, this is faster if you only need information from the main structure */
   includeLineList?: boolean;
+  /** If true, the timeline events for the last mail will be included in the response. */
+  includeLastMailTimelineEvents?: boolean;
+  lastMailTimelineEventsFilter?: TimelineEventSubFilter;
+  includeOtherTimelineEvents?: boolean;
+  otherTimelineEventsFilter?: TimelineEventSubFilter;
+  timelineEventConditions?: TimelineEventCondition[];
 }
 
 export interface SavePurchaseOrderV2LineList {
@@ -3904,6 +3990,8 @@ export interface SavePurchaseOrderV2 {
   vatMethod?: VatMethod;
   versionNumber?: number;
   deliveryAddressId?: string;
+  /** Optional reason when the state changes to or from cancelled, registered in the timeline event. */
+  cancelReason?: string;
   /** Required for new purchase orders, when changing it can be left out and the lines will be unchanged. */
   lineList: SavePurchaseOrderV2Line[];
 }
@@ -5002,6 +5090,7 @@ export interface ArticleBranchDeviationLine {
   salesPriceIncl?: string;
   salesPriceExcl?: string;
   specialPrice?: ArticleSpecialPrice;
+  /** Send an empty value or `0000-00-00` to clear the date. */
   oldestBestBeforeDate?: Date;
   automaticDormantInterval?: number;
 }
@@ -5192,6 +5281,23 @@ export interface StartAutomaticDormantArticleCountRequest {
   idempotencyKey?: string;
   branchNumber?: number;
   employeeNumber?: number;
+}
+
+export interface RecipientList {
+  recipient?: string[];
+}
+
+export interface SendMailRequest {
+  /** Must be unique for every request that you only want to have executed once. If you want to recheck if a certain request came through, reuse the same idempotencyKey. */
+  idempotencyKey?: string;
+  entity?: TimelineEventEntity;
+  recipients?: string[];
+  emailTemplateId?: string;
+  /** Selects existing template content without fallback. */
+  countryCode?: number;
+  customText?: string;
+  consolidationMode?: MailConsolidationMode;
+  answers?: JobAnswer[];
 }
 
 export interface getSalesPriceListResponse {
@@ -5984,6 +6090,13 @@ export interface StartAutomaticDormantArticleCountResponse {
   articleNumbers: number[];
 }
 
+export interface SendMailResponse {
+  /** Shows you whether you have received the original response or a replay of the response. Either way, all other properties of this response will be the same. This is just for informational purposes. */
+  idempotencyResult: IdempotencyResult;
+  /** SUCCEEDED means SMTP accepted the email. */
+  jobFeedback?: JobFeedback;
+}
+
 export interface RequestDateFilter {
   fromFinancialDate: Date;
   throughFinancialDate: Date;
@@ -6150,6 +6263,7 @@ export interface ConfigurationItem {
   pathFilter?: string;
   pathFilterIndex?: number;
   per: ConfigurationPer;
+  printLayoutKind?: PrintLayoutKind;
 }
 
 export interface ConfigurationGroup {
@@ -8835,6 +8949,25 @@ export interface GetTimelineEventsRequest {
   filter?: TimelineEventFilter;
 }
 
+export interface TimelineEventMetaGroupList {
+  group?: string[];
+}
+
+export interface TimelineEventMetaValues {
+  type: TimelineEventType;
+  /** The unique, non-empty values of `__Meta.Group` currently in use for this type. */
+  groups: string[];
+}
+
+export interface TimelineEventMetaValuesList {
+  metaValues?: TimelineEventMetaValues[];
+}
+
+export interface GetTimelineEventMetaRequest {
+  /** Limits which timeline events are taken into account. */
+  filter?: TimelineEventFilter;
+}
+
 export interface reportError {
   code: reportErrorCode;
   details: string;
@@ -8878,7 +9011,7 @@ export interface AssembleReportRequest {
 
 export interface ExecuteReportPresetRequest {
   presetId?: string;
-  queryFiltersJson?: string;
+  inputsJson?: string;
 }
 
 export interface ReportTurnoverByBranchResponse {
@@ -8955,6 +9088,10 @@ export interface RegisterTimelineEventsResponse {
 
 export interface GetTimelineEventsResponse {
   events: TimelineEvent[];
+}
+
+export interface GetTimelineEventMetaResponse {
+  metaValuesList: TimelineEventMetaValues[];
 }
 
 export interface GetReportQuerySourcesResponse {
@@ -9154,6 +9291,12 @@ export interface GetSalesRepeatTemplatesRequest {
   branchGroupFilter?: number[];
   /** If false only the base sales repeattemplate information will be requested. This is significantly faster for large amounts of data. */
   includeLineList?: boolean;
+  /** If true, the timeline events for the last mail will be included in the response. */
+  includeLastMailTimelineEvents?: boolean;
+  lastMailTimelineEventsFilter?: TimelineEventSubFilter;
+  includeOtherTimelineEvents?: boolean;
+  otherTimelineEventsFilter?: TimelineEventSubFilter;
+  timelineEventConditions?: TimelineEventCondition[];
 }
 
 export interface SalesRepeatTemplateLine {
@@ -9243,6 +9386,7 @@ export interface SalesRepeatTemplate {
   staticPrices?: boolean;
   restartAfterDate?: Date;
   orderCategoryNumber?: number;
+  timelineEvents: TimelineEvent[];
 }
 
 export interface SalesRepeatTemplateList {
@@ -9305,18 +9449,24 @@ export interface PauseSalesRepeatTemplatesRequest {
   idempotencyKey?: string;
   templateIds?: string[];
   restartAfterDate?: Date;
+  /** Optional reason for pausing, registered in the timeline event. */
+  reason?: string;
 }
 
 export interface RestartSalesRepeatTemplatesRequest {
   /** Must be unique for every request that you only want to have executed once. If you want to recheck if a certain request came through, reuse the same idempotencyKey. */
   idempotencyKey?: string;
   templateIds?: string[];
+  /** Optional reason for restarting, registered in the timeline event. */
+  reason?: string;
 }
 
 export interface StopSalesRepeatTemplatesRequest {
   /** Must be unique for every request that you only want to have executed once. If you want to recheck if a certain request came through, reuse the same idempotencyKey. */
   idempotencyKey?: string;
   templateIds?: string[];
+  /** Optional reason for stopping, registered in the timeline event. */
+  reason?: string;
 }
 
 export interface GetSalesObjectsBySalesRepeatTemplatesRequest {
@@ -9701,6 +9851,8 @@ export interface Proposal {
   ownerId?: string;
   branchInvoiceNumbers: TransactionNumber[];
   timelineEvents: TimelineEvent[];
+  /** Counter that increases every time the proposal is saved. */
+  versionNumber?: number;
 }
 
 export interface ProposalList {
@@ -10119,6 +10271,7 @@ export interface PackingSlip {
   queueEntry?: SalesQueueEntry;
   /** Whether the packing slip is linked to a sales order (including queued sales orders). */
   isBasedOnSalesOrder: boolean;
+  timelineEvents: TimelineEvent[];
 }
 
 export interface PackingSlipInput {
@@ -10167,6 +10320,12 @@ export interface GetPackingSlipsRequest {
   typeFilter?: PackingSlipType[];
   /** Include pending queued snapshots. */
   includeQueuedSnapshots?: boolean;
+  /** If true, the timeline events for the last mail will be included in the response. */
+  includeLastMailTimelineEvents?: boolean;
+  lastMailTimelineEventsFilter?: TimelineEventSubFilter;
+  includeOtherTimelineEvents?: boolean;
+  otherTimelineEventsFilter?: TimelineEventSubFilter;
+  timelineEventConditions?: TimelineEventCondition[];
 }
 
 export interface GetPackingSlipsByOrderRequest {
@@ -10185,6 +10344,8 @@ export interface CancelPackingSlipRequest {
   idempotencyKey?: string;
   packingSlipId?: string;
   workplaceKey?: WorkplaceIdentifier;
+  /** Optional reason for cancelling or undoing the cancellation, registered in the timeline event. */
+  reason?: string;
 }
 
 export interface SalesQueueFilter {
@@ -10216,6 +10377,25 @@ export interface GetOrderQueueRequest {
   loadOrder?: boolean;
   /** Return only each sales object's latest entry. */
   latestOnly?: boolean;
+}
+
+export interface InvoiceLaterRequest {
+  /** Must be unique for every request that you only want to have executed once. If you want to recheck if a certain request came through, reuse the same idempotencyKey. */
+  idempotencyKey?: string;
+  /** The sales order or table order to invoice later. Its lines that are not delivered yet go on the packing slip. Set either `orderId` or `packingSlip`. For an order of a branch slave, the packing slip is queued for that branch slave. */
+  orderId?: string;
+  /** Required with `orderId`. Must match the version of the order. */
+  versionNumber?: number;
+  /** Required with `orderId`. Must match the change counter of the order. */
+  changeCounter?: number;
+  /** Required with `orderId`. With `packingSlip`, the employee of the packing slip is used. */
+  employeeNumber?: number;
+  /** Only used with `orderId`. Defaults to the workplace of the order. */
+  workplaceKey?: WorkplaceIdentifier;
+  /** New sales lines to invoice later without an order. The lines are processed like `processPackingSlip` does. `packingSlipId` and `financialDate` must be empty and `financialBranchNumber` must be the same as `entryBranchNumber`; the packing slip is always booked on the current financial date of the branch of the workplace. Not supported for branch slaves. */
+  packingSlip?: PackingSlipInput;
+  /** The cost place of the packing slip. Required when the setting to ask for a cost place when invoicing later (`pos.algemeen.kostenplaatsfact`) is enabled, but it may be empty, just like in the POS. When not empty, the packing slip also gets a line with the cost place. */
+  costPlace?: string;
 }
 
 export interface GetSalesRepeatTemplatesResponse {
@@ -10501,6 +10681,17 @@ export interface GetOrderQueueResponse {
   orderQueueEntryList: SalesQueueEntry[];
   /** The requested queued order snapshot. */
   lastOrder?: Order;
+}
+
+export interface InvoiceLaterResponse {
+  /** Shows you whether you have received the original response or a replay of the response. Either way, all other properties of this response will be the same. This is just for informational purposes. */
+  idempotencyResult: IdempotencyResult;
+  resultCode: InvoiceLaterResultCode;
+  errorMessage?: string;
+  /** The created packing slip. For an order of a branch slave, this is the queued packing slip; the branch slave gives it its number. A queued packing slip is not printed. */
+  packingSlip?: PackingSlip;
+  /** Only set with `packingSlip` in the request. */
+  processorResult?: SalesProcessorResult;
 }
 
 export interface WebhookConsumerEvent {

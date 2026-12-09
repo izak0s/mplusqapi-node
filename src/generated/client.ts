@@ -2307,6 +2307,20 @@ export class MplusKassaClient {
     );
   }
 
+  async sendMail(request: T.Input<T.SendMailRequest>, requestId?: string): Promise<T.SendMailResponse> {
+    request = { idempotencyKey: randomUUID(), ...request };
+    const bodyXml = S.serializeSendMailBody(request);
+    return this.call(
+      'sendMail',
+      'SendMailResponse',
+      'SendMailResponse',
+      bodyXml,
+      D.deserializeSendMailResponse,
+      true,
+      requestId,
+    );
+  }
+
   /** (deprecated) configuration heirarchy not clear, use getConfigurationTree and getConfigurationValues, updateConfigurationValues instead. */
   async getConfiguration(request: T.Input<T.GetConfigurationRequest>, requestId?: string): Promise<T.Configuration[]> {
     const bodyXml = S.serializeGetConfigurationBody(request);
@@ -3994,6 +4008,20 @@ export class MplusKassaClient {
     )).events;
   }
 
+  /** Returns per timeline event type the unique meta values currently in use. */
+  async getTimelineEventMeta(request: T.Input<T.GetTimelineEventMetaRequest>, requestId?: string): Promise<T.TimelineEventMetaValues[]> {
+    const bodyXml = S.serializeGetTimelineEventMetaBody(request);
+    return (await this.call(
+      'getTimelineEventMeta',
+      'GetTimelineEventMetaResponse',
+      'GetTimelineEventMetaResponse',
+      bodyXml,
+      D.deserializeGetTimelineEventMetaResponse,
+      false,
+      requestId,
+    )).metaValuesList;
+  }
+
   async getReportQuerySources(request: T.Input<T.GetReportQuerySourcesRequest>, requestId?: string): Promise<T.GetReportQuerySourcesResponse> {
     const bodyXml = S.serializeGetReportQuerySourcesBody(request);
     return this.call(
@@ -4007,6 +4035,7 @@ export class MplusKassaClient {
     );
   }
 
+  /** returns the presets the employee may run. `InputsSchema` of a preset is the JSON schema of the `inputsJson` of executeReportPreset. */
   async getReportPresets(request: T.Input<T.GetReportPresetsRequest>, requestId?: string): Promise<T.GetReportPresetsResponse> {
     const bodyXml = S.serializeGetReportPresetsBody(request);
     return this.call(
@@ -4111,7 +4140,7 @@ export class MplusKassaClient {
     );
   }
 
-  /** executes an authorized preset. Query conditions use AND. */
+  /** executes an authorized preset with the given inputs. */
   async executeReportPreset(request: T.Input<T.ExecuteReportPresetRequest>, requestId?: string): Promise<T.ExecuteReportPresetResponse> {
     const bodyXml = S.serializeExecuteReportPresetBody(request);
     return this.call(
@@ -4311,6 +4340,7 @@ export class MplusKassaClient {
     )).paymentMethodList;
   }
 
+  /** The paymentList inside order is ignored by this method and is retained for backwards compatibility. To create an order and register payments, use createOrderV3 and supply paymentList at request level. */
   async createOrder(order?: T.Input<T.Order>, requestId?: string): Promise<T.CreateOrderResponse> {
     const bodyXml = S.serializeCreateOrderBody(order);
     return this.call(
@@ -4324,6 +4354,7 @@ export class MplusKassaClient {
     );
   }
 
+  /** The paymentList inside order is ignored by this method and is retained for backwards compatibility. To create an order and register payments, use createOrderV3 and supply paymentList at request level. */
   async createOrderV2(request: T.Input<T.CreateOrderV2Request>, requestId?: string): Promise<T.CreateOrderV2Response> {
     const bodyXml = S.serializeCreateOrderV2Body(request);
     return this.call(
@@ -4573,6 +4604,7 @@ export class MplusKassaClient {
     )).lineList;
   }
 
+  /** use to create an invoice from one or more packing slips. */
   async createInvoiceFromPackingSlips(request: T.Input<T.CreateInvoiceFromPackingSlipsRequest>, requestId?: string): Promise<T.CreateInvoiceFromPackingSlipsResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
     const bodyXml = S.serializeCreateInvoiceFromPackingSlipsBody(request);
@@ -4823,6 +4855,20 @@ export class MplusKassaClient {
       bodyXml,
       D.deserializeGetOrderQueueResponse,
       false,
+      requestId,
+    );
+  }
+
+  async invoiceLater(request: T.Input<T.InvoiceLaterRequest>, requestId?: string): Promise<T.InvoiceLaterResponse> {
+    request = { idempotencyKey: randomUUID(), ...request };
+    const bodyXml = S.serializeInvoiceLaterBody(request);
+    return this.call(
+      'invoiceLater',
+      'InvoiceLaterResponse',
+      'InvoiceLaterResponse',
+      bodyXml,
+      D.deserializeInvoiceLaterResponse,
+      true,
       requestId,
     );
   }
