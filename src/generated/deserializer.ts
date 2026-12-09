@@ -710,6 +710,7 @@ export function deserializeTimelineEventEntity(obj: Record<string, unknown>): T.
   if (obj['yearNumber'] !== undefined) r.yearNumber = deserializeYearNumber(obj['yearNumber'] as Record<string, unknown>);
   if (obj['yearSubNumber'] !== undefined) r.yearSubNumber = deserializeYearNumberPart(obj['yearSubNumber'] as Record<string, unknown>);
   if (obj['reference'] !== undefined) r.reference = String(obj['reference']) as string;
+  if (obj['number'] !== undefined) r.number = Number(obj['number']);
   return r as T.TimelineEventEntity;
 }
 
@@ -752,6 +753,7 @@ export function deserializeTimelineEvent(obj: Record<string, unknown>): T.Timeli
   if (obj['data'] !== undefined) r.data = String(obj['data']) as string;
   r.eventTs = new Date(String(obj['eventTs'] ?? ''));
   if (obj['createdTs'] !== undefined) r.createdTs = new Date(String(obj['createdTs']));
+  if (obj['role'] !== undefined) r.role = String(obj['role']) as T.TimelineEventRole;
   return r as T.TimelineEvent;
 }
 
@@ -1991,6 +1993,117 @@ export function deserializeTimelineEventConditionList(obj: Record<string, unknow
     r.condition = toArray(obj['condition']).map((v) => deserializeTimelineEventCondition(v as Record<string, unknown>));
   }
   return r as T.TimelineEventConditionList;
+}
+
+export function deserializeJobBooleanAnswer(obj: Record<string, unknown>): T.JobBooleanAnswer {
+  const r: Partial<T.JobBooleanAnswer> = {};
+  r.value = obj['value'] === 'true' || obj['value'] === true;
+  return r as T.JobBooleanAnswer;
+}
+
+export function deserializeJobAnswer(obj: Record<string, unknown>): T.JobAnswer {
+  const r: Partial<T.JobAnswer> = {};
+  r.questionId = String(obj['questionId'] ?? '') as string;
+  r.type = String(obj['type'] ?? '') as T.JobQuestionType;
+  if (obj['booleanAnswer'] !== undefined) r.booleanAnswer = deserializeJobBooleanAnswer(obj['booleanAnswer'] as Record<string, unknown>);
+  return r as T.JobAnswer;
+}
+
+export function deserializeJobAnswerList(obj: Record<string, unknown>): T.JobAnswerList {
+  const r: Partial<T.JobAnswerList> = {};
+  if (obj['answer'] !== undefined) {
+    r.answer = toArray(obj['answer']).map((v) => deserializeJobAnswer(v as Record<string, unknown>));
+  }
+  return r as T.JobAnswerList;
+}
+
+export function deserializeJobBooleanQuestion(obj: Record<string, unknown>): T.JobBooleanQuestion {
+  const r: Partial<T.JobBooleanQuestion> = {};
+  r.yesLabel = String(obj['yesLabel'] ?? '') as string;
+  r.noLabel = String(obj['noLabel'] ?? '') as string;
+  return r as T.JobBooleanQuestion;
+}
+
+export function deserializeJobQuestion(obj: Record<string, unknown>): T.JobQuestion {
+  const r: Partial<T.JobQuestion> = {};
+  r.id = String(obj['id'] ?? '') as string;
+  r.type = String(obj['type'] ?? '') as T.JobQuestionType;
+  r.role = String(obj['role'] ?? '') as T.JobMessageRole;
+  r.title = String(obj['title'] ?? '') as string;
+  r.message = String(obj['message'] ?? '') as string;
+  if (obj['booleanQuestion'] !== undefined) r.booleanQuestion = deserializeJobBooleanQuestion(obj['booleanQuestion'] as Record<string, unknown>);
+  return r as T.JobQuestion;
+}
+
+export function deserializeJobQuestionList(obj: Record<string, unknown>): T.JobQuestionList {
+  const r: Partial<T.JobQuestionList> = {};
+  if (obj['question'] !== undefined) {
+    r.question = toArray(obj['question']).map((v) => deserializeJobQuestion(v as Record<string, unknown>));
+  }
+  return r as T.JobQuestionList;
+}
+
+export function deserializeJobMessage(obj: Record<string, unknown>): T.JobMessage {
+  const r: Partial<T.JobMessage> = {};
+  r.role = String(obj['role'] ?? '') as T.JobMessageRole;
+  r.message = String(obj['message'] ?? '') as string;
+  return r as T.JobMessage;
+}
+
+export function deserializeJobMessageList(obj: Record<string, unknown>): T.JobMessageList {
+  const r: Partial<T.JobMessageList> = {};
+  if (obj['message'] !== undefined) {
+    r.message = toArray(obj['message']).map((v) => deserializeJobMessage(v as Record<string, unknown>));
+  }
+  return r as T.JobMessageList;
+}
+
+export function deserializeJobLogList(obj: Record<string, unknown>): T.JobLogList {
+  const r: Partial<T.JobLogList> = {};
+  if (obj['log'] !== undefined) {
+    r.log = toArray(obj['log']).map((v) => deserializeJobMessage(v as Record<string, unknown>));
+  }
+  return r as T.JobLogList;
+}
+
+export function deserializeJobFeedback(obj: Record<string, unknown>): T.JobFeedback {
+  const r: Partial<T.JobFeedback> = {};
+  r.state = String(obj['state'] ?? '') as T.JobState;
+  r.summary = String(obj['summary'] ?? '') as string;
+  if (obj['messages'] !== undefined) {
+    const _w = obj['messages'] as Record<string, unknown>;
+    const _iv = (_w)['message'];
+    if (_iv !== undefined) {
+      r.messages = toArray(_iv).map((v) => deserializeJobMessage(v as Record<string, unknown>));
+    } else {
+      r.messages = [];
+    }
+  } else {
+    r.messages = [];
+  }
+  if (obj['logs'] !== undefined) {
+    const _w = obj['logs'] as Record<string, unknown>;
+    const _iv = (_w)['log'];
+    if (_iv !== undefined) {
+      r.logs = toArray(_iv).map((v) => deserializeJobMessage(v as Record<string, unknown>));
+    } else {
+      r.logs = [];
+    }
+  } else {
+    r.logs = [];
+  }
+  if (obj['questions'] !== undefined) {
+    const _w = obj['questions'] as Record<string, unknown>;
+    const _iv = (_w)['question'];
+    if (_iv !== undefined) {
+      r.questions = toArray(_iv).map((v) => deserializeJobQuestion(v as Record<string, unknown>));
+    } else {
+      r.questions = [];
+    }
+  } else {
+    r.questions = [];
+  }
+  return r as T.JobFeedback;
 }
 
 export function deserializeYearNumberVersion(obj: Record<string, unknown>): T.YearNumberVersion {
@@ -3270,6 +3383,7 @@ export function deserializeCancelOrderV2Request(obj: Record<string, unknown>): T
   r.workplace = deserializeWorkplaceIdentifier(obj['workplace'] as Record<string, unknown> ?? {});
   r.employee = deserializeEmployeeIdentifier(obj['employee'] as Record<string, unknown> ?? {});
   r.orderId = String(obj['orderId'] ?? '') as string;
+  if (obj['reason'] !== undefined) r.reason = String(obj['reason']) as string;
   return r as T.CancelOrderV2Request;
 }
 
@@ -3295,6 +3409,7 @@ export function deserializePayInvoiceRequest(obj: Record<string, unknown>): T.Pa
   } else {
     r.paymentList = [];
   }
+  if (obj['extInvoiceId'] !== undefined) r.extInvoiceId = String(obj['extInvoiceId']) as string;
   return r as T.PayInvoiceRequest;
 }
 
@@ -5413,6 +5528,17 @@ export function deserializePurchaseOrderV2(obj: Record<string, unknown>): T.Purc
     r.purchaseDeliveryNumbers = [];
   }
   if (obj['deliveryAddress'] !== undefined) r.deliveryAddress = deserializeAddress(obj['deliveryAddress'] as Record<string, unknown>);
+  if (obj['timelineEvents'] !== undefined) {
+    const _w = obj['timelineEvents'] as Record<string, unknown>;
+    const _iv = (_w)['event'];
+    if (_iv !== undefined) {
+      r.timelineEvents = toArray(_iv).map((v) => deserializeTimelineEvent(v as Record<string, unknown>));
+    } else {
+      r.timelineEvents = [];
+    }
+  } else {
+    r.timelineEvents = [];
+  }
   return r as T.PurchaseOrderV2;
 }
 
@@ -5475,6 +5601,21 @@ export function deserializeGetPurchaseOrdersV2Request(obj: Record<string, unknow
     r.purchaseOrderStates = toArray(obj['purchaseOrderStates']).map(String) as T.PurchaseOrderState[];
   }
   if (obj['includeLineList'] !== undefined) r.includeLineList = obj['includeLineList'] === 'true' || obj['includeLineList'] === true;
+  if (obj['includeLastMailTimelineEvents'] !== undefined) r.includeLastMailTimelineEvents = obj['includeLastMailTimelineEvents'] === 'true' || obj['includeLastMailTimelineEvents'] === true;
+  if (obj['lastMailTimelineEventsFilter'] !== undefined) r.lastMailTimelineEventsFilter = deserializeTimelineEventSubFilter(obj['lastMailTimelineEventsFilter'] as Record<string, unknown>);
+  if (obj['includeOtherTimelineEvents'] !== undefined) r.includeOtherTimelineEvents = obj['includeOtherTimelineEvents'] === 'true' || obj['includeOtherTimelineEvents'] === true;
+  if (obj['otherTimelineEventsFilter'] !== undefined) r.otherTimelineEventsFilter = deserializeTimelineEventSubFilter(obj['otherTimelineEventsFilter'] as Record<string, unknown>);
+  if (obj['timelineEventConditions'] !== undefined) {
+    const _w = obj['timelineEventConditions'] as Record<string, unknown>;
+    const _iv = (_w)['condition'];
+    if (_iv !== undefined) {
+      r.timelineEventConditions = toArray(_iv).map((v) => deserializeTimelineEventCondition(v as Record<string, unknown>));
+    } else {
+      r.timelineEventConditions = [];
+    }
+  } else {
+    r.timelineEventConditions = [];
+  }
   return r as T.GetPurchaseOrdersV2Request;
 }
 
@@ -5532,6 +5673,7 @@ export function deserializeSavePurchaseOrderV2(obj: Record<string, unknown>): T.
   if (obj['vatMethod'] !== undefined) r.vatMethod = String(obj['vatMethod']) as T.VatMethod;
   if (obj['versionNumber'] !== undefined) r.versionNumber = Number(obj['versionNumber']);
   if (obj['deliveryAddressId'] !== undefined) r.deliveryAddressId = String(obj['deliveryAddressId']) as string;
+  if (obj['cancelReason'] !== undefined) r.cancelReason = String(obj['cancelReason']) as string;
   if (obj['lineList'] !== undefined) {
     const _w = obj['lineList'] as Record<string, unknown>;
     const _iv = (_w)['line'];
@@ -7512,6 +7654,47 @@ export function deserializeStartAutomaticDormantArticleCountRequest(obj: Record<
   return r as T.StartAutomaticDormantArticleCountRequest;
 }
 
+export function deserializeRecipientList(obj: Record<string, unknown>): T.RecipientList {
+  const r: Partial<T.RecipientList> = {};
+  if (obj['recipient'] !== undefined) {
+    r.recipient = toArray(obj['recipient']).map(String);
+  }
+  return r as T.RecipientList;
+}
+
+export function deserializeSendMailRequest(obj: Record<string, unknown>): T.SendMailRequest {
+  const r: Partial<T.SendMailRequest> = {};
+  r.idempotencyKey = String(obj['idempotencyKey'] ?? '') as string;
+  r.entity = deserializeTimelineEventEntity(obj['entity'] as Record<string, unknown> ?? {});
+  if (obj['recipients'] !== undefined) {
+    const _w = obj['recipients'] as Record<string, unknown>;
+    const _iv = (_w)['recipient'];
+    if (_iv !== undefined) {
+      r.recipients = toArray(_iv).map(String);
+    } else {
+      r.recipients = [];
+    }
+  } else {
+    r.recipients = [];
+  }
+  r.emailTemplateId = String(obj['emailTemplateId'] ?? '') as string;
+  r.countryCode = Number(obj['countryCode']);
+  r.customText = String(obj['customText'] ?? '') as string;
+  r.consolidationMode = String(obj['consolidationMode'] ?? '') as T.MailConsolidationMode;
+  if (obj['answers'] !== undefined) {
+    const _w = obj['answers'] as Record<string, unknown>;
+    const _iv = (_w)['answer'];
+    if (_iv !== undefined) {
+      r.answers = toArray(_iv).map((v) => deserializeJobAnswer(v as Record<string, unknown>));
+    } else {
+      r.answers = [];
+    }
+  } else {
+    r.answers = [];
+  }
+  return r as T.SendMailRequest;
+}
+
 export function deserializegetSalesPriceListResponse(obj: Record<string, unknown>): T.getSalesPriceListResponse {
   const r: Partial<T.getSalesPriceListResponse> = {};
   if (obj['salesPrice'] !== undefined) {
@@ -9399,6 +9582,14 @@ export function deserializeStartAutomaticDormantArticleCountResponse(obj: Record
   return r as T.StartAutomaticDormantArticleCountResponse;
 }
 
+export function deserializeSendMailResponse(obj: Record<string, unknown>): T.SendMailResponse {
+  const r: Partial<T.SendMailResponse> = {};
+  if (obj['idempotencyResult'] === undefined) throw new Error("Missing required field 'idempotencyResult' in SendMailResponse");
+  r.idempotencyResult = String(obj['idempotencyResult'] ?? '') as T.IdempotencyResult;
+  if (obj['jobFeedback'] !== undefined) r.jobFeedback = deserializeJobFeedback(obj['jobFeedback'] as Record<string, unknown>);
+  return r as T.SendMailResponse;
+}
+
 export function deserializeRequestDateFilter(obj: Record<string, unknown>): T.RequestDateFilter {
   const r: Partial<T.RequestDateFilter> = {};
   r.fromFinancialDate = new Date(String(obj['fromFinancialDate'] ?? ''));
@@ -9716,6 +9907,7 @@ export function deserializeConfigurationItem(obj: Record<string, unknown>): T.Co
   if (obj['pathFilter'] !== undefined) r.pathFilter = String(obj['pathFilter']) as string;
   if (obj['pathFilterIndex'] !== undefined) r.pathFilterIndex = Number(obj['pathFilterIndex']);
   r.per = String(obj['per'] ?? '') as T.ConfigurationPer;
+  if (obj['printLayoutKind'] !== undefined) r.printLayoutKind = String(obj['printLayoutKind']) as T.PrintLayoutKind;
   return r as T.ConfigurationItem;
 }
 
@@ -14986,6 +15178,45 @@ export function deserializeGetTimelineEventsRequest(obj: Record<string, unknown>
   return r as T.GetTimelineEventsRequest;
 }
 
+export function deserializeTimelineEventMetaGroupList(obj: Record<string, unknown>): T.TimelineEventMetaGroupList {
+  const r: Partial<T.TimelineEventMetaGroupList> = {};
+  if (obj['group'] !== undefined) {
+    r.group = toArray(obj['group']).map(String);
+  }
+  return r as T.TimelineEventMetaGroupList;
+}
+
+export function deserializeTimelineEventMetaValues(obj: Record<string, unknown>): T.TimelineEventMetaValues {
+  const r: Partial<T.TimelineEventMetaValues> = {};
+  r.type = String(obj['type'] ?? '') as T.TimelineEventType;
+  if (obj['groups'] !== undefined) {
+    const _w = obj['groups'] as Record<string, unknown>;
+    const _iv = (_w)['group'];
+    if (_iv !== undefined) {
+      r.groups = toArray(_iv).map(String);
+    } else {
+      r.groups = [];
+    }
+  } else {
+    r.groups = [];
+  }
+  return r as T.TimelineEventMetaValues;
+}
+
+export function deserializeTimelineEventMetaValuesList(obj: Record<string, unknown>): T.TimelineEventMetaValuesList {
+  const r: Partial<T.TimelineEventMetaValuesList> = {};
+  if (obj['metaValues'] !== undefined) {
+    r.metaValues = toArray(obj['metaValues']).map((v) => deserializeTimelineEventMetaValues(v as Record<string, unknown>));
+  }
+  return r as T.TimelineEventMetaValuesList;
+}
+
+export function deserializeGetTimelineEventMetaRequest(obj: Record<string, unknown>): T.GetTimelineEventMetaRequest {
+  const r: Partial<T.GetTimelineEventMetaRequest> = {};
+  r.filter = deserializeTimelineEventFilter(obj['filter'] as Record<string, unknown> ?? {});
+  return r as T.GetTimelineEventMetaRequest;
+}
+
 export function deserializereportError(obj: Record<string, unknown>): T.reportError {
   const r: Partial<T.reportError> = {};
   r.code = String(obj['code'] ?? '') as T.reportErrorCode;
@@ -15050,7 +15281,7 @@ export function deserializeAssembleReportRequest(obj: Record<string, unknown>): 
 export function deserializeExecuteReportPresetRequest(obj: Record<string, unknown>): T.ExecuteReportPresetRequest {
   const r: Partial<T.ExecuteReportPresetRequest> = {};
   r.presetId = String(obj['presetId'] ?? '') as string;
-  if (obj['queryFiltersJson'] !== undefined) r.queryFiltersJson = String(obj['queryFiltersJson']) as string;
+  if (obj['inputsJson'] !== undefined) r.inputsJson = String(obj['inputsJson']) as string;
   return r as T.ExecuteReportPresetRequest;
 }
 
@@ -15336,6 +15567,22 @@ export function deserializeGetTimelineEventsResponse(obj: Record<string, unknown
     r.events = [];
   }
   return r as T.GetTimelineEventsResponse;
+}
+
+export function deserializeGetTimelineEventMetaResponse(obj: Record<string, unknown>): T.GetTimelineEventMetaResponse {
+  const r: Partial<T.GetTimelineEventMetaResponse> = {};
+  if (obj['metaValuesList'] !== undefined) {
+    const _w = obj['metaValuesList'] as Record<string, unknown>;
+    const _iv = (_w)['metaValues'];
+    if (_iv !== undefined) {
+      r.metaValuesList = toArray(_iv).map((v) => deserializeTimelineEventMetaValues(v as Record<string, unknown>));
+    } else {
+      r.metaValuesList = [];
+    }
+  } else {
+    r.metaValuesList = [];
+  }
+  return r as T.GetTimelineEventMetaResponse;
 }
 
 export function deserializeGetReportQuerySourcesResponse(obj: Record<string, unknown>): T.GetReportQuerySourcesResponse {
@@ -15749,6 +15996,21 @@ export function deserializeGetSalesRepeatTemplatesRequest(obj: Record<string, un
     r.branchGroupFilter = [];
   }
   if (obj['includeLineList'] !== undefined) r.includeLineList = obj['includeLineList'] === 'true' || obj['includeLineList'] === true;
+  if (obj['includeLastMailTimelineEvents'] !== undefined) r.includeLastMailTimelineEvents = obj['includeLastMailTimelineEvents'] === 'true' || obj['includeLastMailTimelineEvents'] === true;
+  if (obj['lastMailTimelineEventsFilter'] !== undefined) r.lastMailTimelineEventsFilter = deserializeTimelineEventSubFilter(obj['lastMailTimelineEventsFilter'] as Record<string, unknown>);
+  if (obj['includeOtherTimelineEvents'] !== undefined) r.includeOtherTimelineEvents = obj['includeOtherTimelineEvents'] === 'true' || obj['includeOtherTimelineEvents'] === true;
+  if (obj['otherTimelineEventsFilter'] !== undefined) r.otherTimelineEventsFilter = deserializeTimelineEventSubFilter(obj['otherTimelineEventsFilter'] as Record<string, unknown>);
+  if (obj['timelineEventConditions'] !== undefined) {
+    const _w = obj['timelineEventConditions'] as Record<string, unknown>;
+    const _iv = (_w)['condition'];
+    if (_iv !== undefined) {
+      r.timelineEventConditions = toArray(_iv).map((v) => deserializeTimelineEventCondition(v as Record<string, unknown>));
+    } else {
+      r.timelineEventConditions = [];
+    }
+  } else {
+    r.timelineEventConditions = [];
+  }
   return r as T.GetSalesRepeatTemplatesRequest;
 }
 
@@ -15884,6 +16146,17 @@ export function deserializeSalesRepeatTemplate(obj: Record<string, unknown>): T.
   if (obj['staticPrices'] !== undefined) r.staticPrices = obj['staticPrices'] === 'true' || obj['staticPrices'] === true;
   if (obj['restartAfterDate'] !== undefined) r.restartAfterDate = new Date(String(obj['restartAfterDate']));
   if (obj['orderCategoryNumber'] !== undefined) r.orderCategoryNumber = Number(obj['orderCategoryNumber']);
+  if (obj['timelineEvents'] !== undefined) {
+    const _w = obj['timelineEvents'] as Record<string, unknown>;
+    const _iv = (_w)['event'];
+    if (_iv !== undefined) {
+      r.timelineEvents = toArray(_iv).map((v) => deserializeTimelineEvent(v as Record<string, unknown>));
+    } else {
+      r.timelineEvents = [];
+    }
+  } else {
+    r.timelineEvents = [];
+  }
   return r as T.SalesRepeatTemplate;
 }
 
@@ -16000,6 +16273,7 @@ export function deserializePauseSalesRepeatTemplatesRequest(obj: Record<string, 
     r.templateIds = [];
   }
   if (obj['restartAfterDate'] !== undefined) r.restartAfterDate = new Date(String(obj['restartAfterDate']));
+  if (obj['reason'] !== undefined) r.reason = String(obj['reason']) as string;
   return r as T.PauseSalesRepeatTemplatesRequest;
 }
 
@@ -16017,6 +16291,7 @@ export function deserializeRestartSalesRepeatTemplatesRequest(obj: Record<string
   } else {
     r.templateIds = [];
   }
+  if (obj['reason'] !== undefined) r.reason = String(obj['reason']) as string;
   return r as T.RestartSalesRepeatTemplatesRequest;
 }
 
@@ -16034,6 +16309,7 @@ export function deserializeStopSalesRepeatTemplatesRequest(obj: Record<string, u
   } else {
     r.templateIds = [];
   }
+  if (obj['reason'] !== undefined) r.reason = String(obj['reason']) as string;
   return r as T.StopSalesRepeatTemplatesRequest;
 }
 
@@ -16850,6 +17126,7 @@ export function deserializeProposal(obj: Record<string, unknown>): T.Proposal {
   } else {
     r.timelineEvents = [];
   }
+  if (obj['versionNumber'] !== undefined) r.versionNumber = Number(obj['versionNumber']);
   return r as T.Proposal;
 }
 
@@ -17700,6 +17977,17 @@ export function deserializePackingSlip(obj: Record<string, unknown>): T.PackingS
   if (obj['branchInvoiceNumber'] !== undefined) r.branchInvoiceNumber = deserializeTransactionNumber(obj['branchInvoiceNumber'] as Record<string, unknown>);
   if (obj['queueEntry'] !== undefined) r.queueEntry = deserializeSalesQueueEntry(obj['queueEntry'] as Record<string, unknown>);
   r.isBasedOnSalesOrder = obj['isBasedOnSalesOrder'] === 'true' || obj['isBasedOnSalesOrder'] === true;
+  if (obj['timelineEvents'] !== undefined) {
+    const _w = obj['timelineEvents'] as Record<string, unknown>;
+    const _iv = (_w)['event'];
+    if (_iv !== undefined) {
+      r.timelineEvents = toArray(_iv).map((v) => deserializeTimelineEvent(v as Record<string, unknown>));
+    } else {
+      r.timelineEvents = [];
+    }
+  } else {
+    r.timelineEvents = [];
+  }
   return r as T.PackingSlip;
 }
 
@@ -17821,6 +18109,21 @@ export function deserializeGetPackingSlipsRequest(obj: Record<string, unknown>):
     r.typeFilter = toArray(obj['typeFilter']).map(String) as T.PackingSlipType[];
   }
   if (obj['includeQueuedSnapshots'] !== undefined) r.includeQueuedSnapshots = obj['includeQueuedSnapshots'] === 'true' || obj['includeQueuedSnapshots'] === true;
+  if (obj['includeLastMailTimelineEvents'] !== undefined) r.includeLastMailTimelineEvents = obj['includeLastMailTimelineEvents'] === 'true' || obj['includeLastMailTimelineEvents'] === true;
+  if (obj['lastMailTimelineEventsFilter'] !== undefined) r.lastMailTimelineEventsFilter = deserializeTimelineEventSubFilter(obj['lastMailTimelineEventsFilter'] as Record<string, unknown>);
+  if (obj['includeOtherTimelineEvents'] !== undefined) r.includeOtherTimelineEvents = obj['includeOtherTimelineEvents'] === 'true' || obj['includeOtherTimelineEvents'] === true;
+  if (obj['otherTimelineEventsFilter'] !== undefined) r.otherTimelineEventsFilter = deserializeTimelineEventSubFilter(obj['otherTimelineEventsFilter'] as Record<string, unknown>);
+  if (obj['timelineEventConditions'] !== undefined) {
+    const _w = obj['timelineEventConditions'] as Record<string, unknown>;
+    const _iv = (_w)['condition'];
+    if (_iv !== undefined) {
+      r.timelineEventConditions = toArray(_iv).map((v) => deserializeTimelineEventCondition(v as Record<string, unknown>));
+    } else {
+      r.timelineEventConditions = [];
+    }
+  } else {
+    r.timelineEventConditions = [];
+  }
   return r as T.GetPackingSlipsRequest;
 }
 
@@ -17843,6 +18146,7 @@ export function deserializeCancelPackingSlipRequest(obj: Record<string, unknown>
   r.idempotencyKey = String(obj['idempotencyKey'] ?? '') as string;
   r.packingSlipId = String(obj['packingSlipId'] ?? '') as string;
   r.workplaceKey = deserializeWorkplaceIdentifier(obj['workplaceKey'] as Record<string, unknown> ?? {});
+  if (obj['reason'] !== undefined) r.reason = String(obj['reason']) as string;
   return r as T.CancelPackingSlipRequest;
 }
 
@@ -17905,6 +18209,19 @@ export function deserializeGetOrderQueueRequest(obj: Record<string, unknown>): T
   if (obj['loadOrder'] !== undefined) r.loadOrder = obj['loadOrder'] === 'true' || obj['loadOrder'] === true;
   if (obj['latestOnly'] !== undefined) r.latestOnly = obj['latestOnly'] === 'true' || obj['latestOnly'] === true;
   return r as T.GetOrderQueueRequest;
+}
+
+export function deserializeInvoiceLaterRequest(obj: Record<string, unknown>): T.InvoiceLaterRequest {
+  const r: Partial<T.InvoiceLaterRequest> = {};
+  r.idempotencyKey = String(obj['idempotencyKey'] ?? '') as string;
+  if (obj['orderId'] !== undefined) r.orderId = String(obj['orderId']) as string;
+  if (obj['versionNumber'] !== undefined) r.versionNumber = Number(obj['versionNumber']);
+  if (obj['changeCounter'] !== undefined) r.changeCounter = Number(obj['changeCounter']);
+  if (obj['employeeNumber'] !== undefined) r.employeeNumber = Number(obj['employeeNumber']);
+  if (obj['workplaceKey'] !== undefined) r.workplaceKey = deserializeWorkplaceIdentifier(obj['workplaceKey'] as Record<string, unknown>);
+  if (obj['packingSlip'] !== undefined) r.packingSlip = deserializePackingSlipInput(obj['packingSlip'] as Record<string, unknown>);
+  if (obj['costPlace'] !== undefined) r.costPlace = String(obj['costPlace']) as string;
+  return r as T.InvoiceLaterRequest;
 }
 
 export function deserializeGetSalesRepeatTemplatesResponse(obj: Record<string, unknown>): T.GetSalesRepeatTemplatesResponse {
@@ -18690,6 +19007,18 @@ export function deserializeGetOrderQueueResponse(obj: Record<string, unknown>): 
   }
   if (obj['lastOrder'] !== undefined) r.lastOrder = deserializeOrder(obj['lastOrder'] as Record<string, unknown>);
   return r as T.GetOrderQueueResponse;
+}
+
+export function deserializeInvoiceLaterResponse(obj: Record<string, unknown>): T.InvoiceLaterResponse {
+  const r: Partial<T.InvoiceLaterResponse> = {};
+  if (obj['idempotencyResult'] === undefined) throw new Error("Missing required field 'idempotencyResult' in InvoiceLaterResponse");
+  r.idempotencyResult = String(obj['idempotencyResult'] ?? '') as T.IdempotencyResult;
+  if (obj['resultCode'] === undefined) throw new Error("Missing required field 'resultCode' in InvoiceLaterResponse");
+  r.resultCode = String(obj['resultCode'] ?? '') as T.InvoiceLaterResultCode;
+  if (obj['errorMessage'] !== undefined) r.errorMessage = String(obj['errorMessage']) as string;
+  if (obj['packingSlip'] !== undefined) r.packingSlip = deserializePackingSlip(obj['packingSlip'] as Record<string, unknown>);
+  if (obj['processorResult'] !== undefined) r.processorResult = deserializeSalesProcessorResult(obj['processorResult'] as Record<string, unknown>);
+  return r as T.InvoiceLaterResponse;
 }
 
 export function deserializeWebhookConsumerEvent(obj: Record<string, unknown>): T.WebhookConsumerEvent {
