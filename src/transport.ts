@@ -12,10 +12,18 @@ import { setTimeZone } from './datetime';
 const SAFE_RETRY_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
 
 export interface TransportOptions {
-  host: string;
-  port: number;
+  host?: string;
+  port?: number;
+  /** The full endpoint to use. A URI including the scheme, host and port. */
+  endpoint?: string;
   ident: string;
   secret: string;
+  /**
+   * How to send the ident and secret to the API.
+   * HttpHeader is supported in version 43.1.1 or higher of the API.
+   * Default: QueryParameters
+   */
+  authenticationMethod?: "QueryParameters" | "HttpHeader";
   /** Request timeout in seconds. Default: 30. */
   timeout?: number;
   /** Max retry attempts on network/transport errors. Default: 3. */
@@ -114,9 +122,15 @@ export class SoapTransport {
     if (options.timezone !== undefined) {
       setTimeZone(options.timezone);
     }
-    // Auth travels as query params (?ident=…&secret=…), not SOAP headers.
-    const query = new URLSearchParams({ ident: options.ident, secret: options.secret });
-    this.url = `https://${options.host}:${options.port}/?${query.toString()}`;
+    // Auth travels as query params (?ident=…&secret=…), or as a HTTP Authorization header
+    const query =
+      (options.authenticationMethod ?? 'QueryParameters') == 'QueryParameters'
+        ? `/?${new URLSearchParams({ ident: options.ident, secret: options.secret }).toString()}`
+        : '';
+    this.url = new URL(
+      query,
+      options.endpoint ?? `https://${options.host}:${options.port}`,
+    ).toString();
     this.baseHeaders = {
       'Content-Type': 'text/xml; charset=utf-8',
       'User-Agent': 'mplusqapi-node',
@@ -126,6 +140,10 @@ export class SoapTransport {
     this.retryDelay = options.retryDelay ?? 500;
     this.signal = options.signal;
     this.httpClient = httpClient;
+
+    if (options.authenticationMethod == 'HttpHeader') {
+      this.baseHeaders['Authorization'] = `Basic ${btoa(`${options.ident}:${options.secret}`)}`;
+    }
   }
 
   async send(operationName: string, xmlRequest: string, requestId?: string, idempotent = false): Promise<string> {
