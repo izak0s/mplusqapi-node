@@ -47,10 +47,11 @@ import {
 } from '@izak0s/mplusqapi-node';
 
 const client = new MplusKassaClient({
-  host: process.env.MPLUS_HOST!,
-  port: Number(process.env.MPLUS_PORT!),
-  ident: process.env.MPLUS_IDENT!,
-  secret: process.env.MPLUS_SECRET!,
+  endpoint: process.env.MPLUS_ENDPOINT!, // e.g. 'https://api.mpluskassa.nl:12345/'
+  auth: {
+    ident: process.env.MPLUS_IDENT!,
+    secret: process.env.MPLUS_SECRET!,
+  },
 });
 
 async function main() {
@@ -76,28 +77,54 @@ main().catch(console.error);
 
 ---
 
-## Authentication
+## Connection & Authentication
 
-Credentials are passed as **URL query parameters** (`?ident=X&secret=Y`), not in SOAP headers. Pass them to the constructor:
+Provide your full HTTPS API `endpoint` (a string or `URL`, preserving any path prefix) along with an `auth` object:
+
+- **`{ ident, secret }`** (or **`type: 'header'`**) *(default)* — sends an HTTP Basic `Authorization` header (`Authorization: Basic base64(ident:secret)`), keeping credentials out of URLs and access logs. Supported in MplusKASSA API **v43.1.1 and higher**.
+- **`{ type: 'query', ident, secret }`** — appends `?ident=X&secret=Y` as URL query parameters. Works with all API versions.
 
 ```typescript
 const client = new MplusKassaClient({
-  host: process.env.MPLUS_HOST!, // hostname only, no protocol
-  port: Number(process.env.MPLUS_PORT!),
-  ident: process.env.MPLUS_IDENT!,
-  secret: process.env.MPLUS_SECRET!,
+  endpoint: process.env.MPLUS_ENDPOINT!, // https://<host>:<port>/<optional-path>
+  auth: {
+    ident: process.env.MPLUS_IDENT!,
+    secret: process.env.MPLUS_SECRET!,
+    // type: 'query', // uncomment for API versions below 43.1.1
+  },
 });
 ```
+
+> **Backwards compatibility:** Passing `{ host, port, ident, secret }` directly continues to work (using query-parameter authentication) and emits a one-time `MPLUSQAPI_DEP0001` `DeprecationWarning`. Migrate to `{ endpoint, auth }` when convenient
 
 ### Transport options
 
 | Option | Default | Description |
 |---|---|---|
+| `context` | — | Optional `{ employeeNumber?, workplace?: { branchNumber, workplaceNumber } }` sent as `Mplus-Employee` / `Mplus-Workplace` headers (not supported by all calls) |
 | `timeout` | `30` | Request timeout in seconds |
 | `maxRetries` | `3` | Retry attempts on retryable transport errors (see below; SOAP faults are never retried) |
 | `retryDelay` | `500` | Base retry delay in ms, doubled per attempt (exponential backoff with jitter) |
 | `timezone` | `'Europe/Amsterdam'` | IANA zone used to interpret/emit the API's wall-clock date structs (see [Dates](#dates)) |
 | `signal` | — | `AbortSignal` to cancel all in-flight requests from this client (e.g. on shutdown) |
+
+#### Execution context
+
+Pass `context` to attribute API actions to a specific employee and/or workplace via the `Mplus-Employee` and `Mplus-Workplace` headers (not supported by all API calls):
+
+```typescript
+const client = new MplusKassaClient({
+  endpoint: process.env.MPLUS_ENDPOINT!,
+  auth: {
+    ident: process.env.MPLUS_IDENT!,
+    secret: process.env.MPLUS_SECRET!,
+  },
+  context: {
+    employeeNumber: 5,
+    workplace: { branchNumber: 1, workplaceNumber: 3 },
+  },
+});
+```
 
 ### Retries and idempotency
 

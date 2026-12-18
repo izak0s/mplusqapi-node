@@ -11,18 +11,57 @@ import { setTimeZone } from './datetime';
 /** Errors where the connection was never established — the request cannot have been processed. */
 const SAFE_RETRY_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
 
-export interface TransportOptions {
-  host: string;
-  port: number;
-  ident: string;
-  secret: string;
-  /** Which employee should execute the action. Not supported by all API calls. */
-  employee?: number;
-  /** On which branch/workplace the action was executed. Not supported by all API calls. */
+/** Authentication configuration for the MplusKASSA API. Defaults to `type: 'header'` (API v43.1.1+). */
+export type AuthOptions =
+  /** HTTP Basic auth header (`Authorization: Basic …`). Requires API v43.1.1+. Default when `type` is omitted. */
+  | { type?: 'header'; ident: string; secret: string }
+  /** Legacy URL query parameters (`?ident=…&secret=…`). Works on all API versions. */
+  | { type: 'query'; ident: string; secret: string };
+
+/** Optional Mplus-* headers (`Mplus-Employee`, `Mplus-Workplace`). Not supported by all API calls. */
+export interface ContextOptions {
+  /** Which employee executes the action (`Mplus-Employee`). Matches WSDL `employeeNumber`. */
+  employeeNumber?: number;
+  /** Which branch and workplace execute the action (`Mplus-Workplace`). Structurally compatible with WSDL `WorkplaceIdentifier`. */
   workplace?: {
-    branch: number;
-    workplace: number;
+    branchNumber: number;
+    workplaceNumber: number;
   };
+}
+
+/**
+ * @deprecated Legacy `{ host, port, ident, secret }` options — scheduled for removal in v2.0.0.
+ * Use `endpoint` and `auth` instead.
+ */
+export interface LegacyConnectionOptions {
+  /** @deprecated Use `endpoint` and `auth` instead. */
+  host: string;
+  /** @deprecated Use `endpoint` and `auth` instead. */
+  port: number;
+  /** @deprecated Use `endpoint` and `auth` instead. */
+  ident: string;
+  /** @deprecated Use `endpoint` and `auth` instead. */
+  secret: string;
+  endpoint?: never;
+  auth?: never;
+}
+
+type ConnectionOptions =
+  | {
+      /** Full HTTPS endpoint URL, including optional port and path (e.g. `https://api.mpluskassa.nl:12345/`). */
+      endpoint: string | URL;
+      /** Authentication method and credentials. */
+      auth: AuthOptions;
+      host?: never;
+      port?: never;
+      ident?: never;
+      secret?: never;
+    }
+  | LegacyConnectionOptions;
+
+export type TransportOptions = ConnectionOptions & {
+  /** Optional Mplus-* context headers (`Mplus-Employee`, `Mplus-Workplace`). */
+  context?: ContextOptions;
   /** Request timeout in seconds. Default: 30. */
   timeout?: number;
   /** Max retry attempts on network/transport errors. Default: 3. */
@@ -36,6 +75,51 @@ export interface TransportOptions {
   timezone?: string;
   /** Abort all in-flight requests from this client (e.g. on shutdown). */
   signal?: AbortSignal;
+};
+
+let legacyWarningEmitted = false;
+
+/** Resolves connection, auth, and context options into a target URL and base headers. */
+export function resolveConnection(options: TransportOptions): { url: string; headers: Record<string, string> } {
+  const isLegacy = options.endpoint === undefined;
+  const endpoint = isLegacy ? `https://${options.host}:${options.port}/` : options.endpoint;
+  const auth: AuthOptions = isLegacy
+    ? { type: 'query', ident: options.ident, secret: options.secret }
+    : options.auth;
+
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:') throw new Error(`Endpoint URL must use https: (got ${url.protocol})`);
+  if (url.username || url.password) throw new Error('Endpoint URL must not contain credentials');
+  url.hash = '';
+
+  const headers: Record<string, string> = {};
+  const authType = auth.type ?? 'header';
+
+  if (authType === 'header') {
+    headers['Authorization'] = `Basic ${Buffer.from(`${auth.ident}:${auth.secret}`, 'utf8').toString('base64')}`;
+  } else if (authType === 'query') {
+    url.searchParams.set('ident', auth.ident);
+    url.searchParams.set('secret', auth.secret);
+  } else {
+    throw new Error(`Unknown auth type: ${String(authType)}`);
+  }
+
+  if (options.context?.employeeNumber !== undefined) {
+    headers['Mplus-Employee'] = String(options.context.employeeNumber);
+  }
+  if (options.context?.workplace) {
+    headers['Mplus-Workplace'] = `${options.context.workplace.branchNumber}.${options.context.workplace.workplaceNumber}`;
+  }
+
+  if (isLegacy && !legacyWarningEmitted) {
+    legacyWarningEmitted = true;
+    process.emitWarning(
+      'Passing `host`, `port`, `ident`, and `secret` directly to MplusKassaClient is deprecated. Use `endpoint` and `auth` instead.',
+      { type: 'DeprecationWarning', code: 'MPLUSQAPI_DEP0001' },
+    );
+  }
+
+  return { url: url.toString(), headers };
 }
 
 /** A completed HTTP response. Any status — non-2xx is not an error here. */
@@ -118,28 +202,21 @@ export class SoapTransport {
   private readonly httpClient: HttpClient;
 
   constructor(options: TransportOptions, httpClient: HttpClient = nodeHttpsClient) {
+    const { url, headers } = resolveConnection(options);
     if (options.timezone !== undefined) {
       setTimeZone(options.timezone);
     }
-    // Auth travels as query params (?ident=…&secret=…), not SOAP headers.
-    const query = new URLSearchParams({ ident: options.ident, secret: options.secret });
-    this.url = `https://${options.host}:${options.port}/?${query.toString()}`;
+    this.url = url;
     this.baseHeaders = {
       'Content-Type': 'text/xml; charset=utf-8',
       'User-Agent': 'mplusqapi-node',
+      ...headers,
     };
     this.timeoutMs = (options.timeout ?? 30) * 1000;
     this.maxRetries = options.maxRetries ?? 3;
     this.retryDelay = options.retryDelay ?? 500;
     this.signal = options.signal;
     this.httpClient = httpClient;
-
-    if (options.employee) {
-      this.baseHeaders["Mplus-Employee"] = options.employee.toString();
-    }
-    if (options.workplace) {
-      this.baseHeaders["Mplus-Workplace"] = `${options.workplace.branch}.${options.workplace.workplace}`;
-    }
   }
 
   async send(operationName: string, xmlRequest: string, requestId?: string, idempotent = false): Promise<string> {

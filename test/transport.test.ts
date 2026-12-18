@@ -25,10 +25,8 @@ beforeEach(() => {
 
 function makeTransport(signal?: AbortSignal) {
   return new SoapTransport({
-    host: 'test.invalid',
-    port: 443,
-    ident: 'ident',
-    secret: 'secret',
+    endpoint: 'https://test.invalid/',
+    auth: { ident: 'ident', secret: 'secret' },
     maxRetries: 2,
     retryDelay: 1,
     signal,

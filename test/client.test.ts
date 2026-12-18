@@ -17,7 +17,10 @@ beforeEach(() => {
 });
 
 function makeClient() {
-  const options = { host: 'test.invalid', port: 443, ident: 'i', secret: 's' };
+  const options = {
+    endpoint: 'https://test.invalid/',
+    auth: { ident: 'i', secret: 's' },
+  };
   const client = new MplusKassaClient(options);
   // Swap in a socket-free transport — these tests exercise (de)serialization,
   // not the HTTP layer (covered by transport.test.ts).
