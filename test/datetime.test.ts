@@ -1,13 +1,13 @@
-import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
 import {
-  serializeDateTime,
-  serializeDate,
-  deserializeDateTime,
-  deserializeDate,
-  setTimeZone,
-  getTimeZone,
   DEFAULT_TIME_ZONE,
+  deserializeDate,
+  deserializeDateTime,
+  getTimeZone,
+  serializeDate,
+  serializeDateTime,
+  setTimeZone,
 } from '../src/datetime';
 
 test('default time zone is Europe/Amsterdam', () => {
@@ -49,8 +49,14 @@ test('deserializeDateTime honors the payload timezone offset (exact)', () => {
   // Active zone is intentionally UTC to prove the payload offset wins.
   setTimeZone('UTC');
   const d = deserializeDateTime({
-    year: '2026', mon: '6', day: '12', hour: '13', min: '45', sec: '30',
-    isdst: 'true', timezone: '120',
+    year: '2026',
+    mon: '6',
+    day: '12',
+    hour: '13',
+    min: '45',
+    sec: '30',
+    isdst: 'true',
+    timezone: '120',
   });
   assert.equal(d.toISOString(), '2026-06-12T11:45:30.000Z');
   setTimeZone(DEFAULT_TIME_ZONE);

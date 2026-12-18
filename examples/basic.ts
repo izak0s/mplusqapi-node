@@ -8,56 +8,51 @@
  *   MPLUS_SECRET=your-secret
  */
 
-import {
-    MplusKassaClient,
-    MplusApiClientError,
-    MplusApiServerError,
-    MplusApiCommunicationError,
-} from '../src';
+import { MplusApiClientError, MplusApiCommunicationError, MplusApiServerError, MplusKassaClient } from '../src';
 
 const client = new MplusKassaClient({
-    endpoint: process.env.MPLUS_ENDPOINT ?? '',
-    auth: {
-        ident: process.env.MPLUS_IDENT ?? '',
-        secret: process.env.MPLUS_SECRET ?? '',
-    },
+  endpoint: process.env.MPLUS_ENDPOINT ?? '',
+  auth: {
+    ident: process.env.MPLUS_IDENT ?? '',
+    secret: process.env.MPLUS_SECRET ?? '',
+  },
 });
 
 async function main() {
-    // Fetch API version
-    const version = await client.getApiVersion();
-    console.log(`API: ${version.majorNumber}.${version.minorNumber}.${version.revisionNumber}`);
+  // Fetch API version
+  const version = await client.getApiVersion();
+  console.log(`API: ${version.majorNumber}.${version.minorNumber}.${version.revisionNumber}`);
 
-    // Fetch orders (returns Order[] directly — list wrappers are unwrapped)
-    const orders = await client.getOrders({ syncMarker: 0, syncMarkerLimit: 10 });
-    for (const order of orders) {
-        console.log(order.orderId, order.financialDate);
-    }
+  // Fetch orders (returns Order[] directly — list wrappers are unwrapped)
+  const orders = await client.getOrders({ syncMarker: 0, syncMarkerLimit: 10 });
+  for (const order of orders) {
+    console.log(order.orderId, order.financialDate);
+  }
 
-// Fetch a single relation — `relation` is undefined when result is NOT-FOUND
-    const { result, relation } = await client.getRelation(42);
-    if (result === 'GET-RELATION-RESULT-OK') {
-        console.log(relation?.name, relation?.email);
-    }
+  // Fetch a single relation — `relation` is undefined when result is NOT-FOUND
+  const { result, relation } = await client.getRelation(42);
+  if (result === 'GET-RELATION-RESULT-OK') {
+    console.log(relation?.name, relation?.email);
+  }
 }
 
 main().catch((err: unknown) => {
-    if (err instanceof MplusApiClientError) {
-        console.error(`\nClient error [${err.faultCode}]: ${err.message}`);
-        console.error('\n--- XML Request ---');
-        console.error(err.xmlRequest);
-        console.error('\n--- XML Response ---');
-        console.error(err.xmlResponse);
-    } else if (err instanceof MplusApiServerError) {
-        console.error(`\nServer error [${err.faultCode}]: ${err.message}`);
-        console.error('\n--- XML Request ---');
-        console.error(err.xmlRequest);
-    } else if (err instanceof MplusApiCommunicationError) {
-        console.error(`\nCommunication error: ${err.message}`);
-        if (err.xmlRequest) console.error('\n--- XML Request ---\n', err.xmlRequest);
-        if (err.xmlResponse) console.error('\n--- XML Response ---\n', err.xmlResponse);
-    } else {
-        console.error('\nUnexpected error:', err);
-    }
-    process.exit(1);
+  if (err instanceof MplusApiClientError) {
+    console.error(`\nClient error [${err.faultCode}]: ${err.message}`);
+    console.error('\n--- XML Request ---');
+    console.error(err.xmlRequest);
+    console.error('\n--- XML Response ---');
+    console.error(err.xmlResponse);
+  } else if (err instanceof MplusApiServerError) {
+    console.error(`\nServer error [${err.faultCode}]: ${err.message}`);
+    console.error('\n--- XML Request ---');
+    console.error(err.xmlRequest);
+  } else if (err instanceof MplusApiCommunicationError) {
+    console.error(`\nCommunication error: ${err.message}`);
+    if (err.xmlRequest) console.error('\n--- XML Request ---\n', err.xmlRequest);
+    if (err.xmlResponse) console.error('\n--- XML Response ---\n', err.xmlResponse);
+  } else {
+    console.error('\nUnexpected error:', err);
+  }
+  process.exit(1);
 });

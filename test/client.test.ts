@@ -1,8 +1,8 @@
-import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { MplusKassaClient } from '../src/generated/client';
-import { SoapTransport, HttpClient } from '../src/transport';
+import { beforeEach, test } from 'node:test';
 import { MplusApiDeserializationError } from '../src/errors';
+import { MplusKassaClient } from '../src/generated/client';
+import { type HttpClient, SoapTransport } from '../src/transport';
 
 let postedBodies: string[] = [];
 let responseXml: string;
@@ -37,9 +37,9 @@ function envelope(inner: string): string {
 
 const createOrderV3Ok = envelope(
   '<ns1:CreateOrderV3Response>' +
-  '<ns1:idempotencyResult>IDEMPOTENCY-RESULT-ORIGINAL-RESPONSE</ns1:idempotencyResult>' +
-  '<ns1:result>CREATE-ORDER-RESULT-OK</ns1:result>' +
-  '</ns1:CreateOrderV3Response>',
+    '<ns1:idempotencyResult>IDEMPOTENCY-RESULT-ORIGINAL-RESPONSE</ns1:idempotencyResult>' +
+    '<ns1:result>CREATE-ORDER-RESULT-OK</ns1:result>' +
+    '</ns1:CreateOrderV3Response>',
 );
 
 test('createOrderV3 auto-fills idempotencyKey when absent', async () => {
@@ -70,24 +70,19 @@ test('missing required response field throws MplusApiDeserializationError', asyn
   // result element omitted entirely
   responseXml = envelope(
     '<ns1:CreateOrderV3Response>' +
-    '<ns1:idempotencyResult>IDEMPOTENCY-RESULT-ORIGINAL-RESPONSE</ns1:idempotencyResult>' +
-    '</ns1:CreateOrderV3Response>',
+      '<ns1:idempotencyResult>IDEMPOTENCY-RESULT-ORIGINAL-RESPONSE</ns1:idempotencyResult>' +
+      '</ns1:CreateOrderV3Response>',
   );
-  await assert.rejects(
-    makeClient().createOrderV3({ order: {} }),
-    (err: unknown) => {
-      assert.ok(err instanceof MplusApiDeserializationError);
-      assert.match(err.message, /Missing required field 'result'/);
-      return true;
-    },
-  );
+  await assert.rejects(makeClient().createOrderV3({ order: {} }), (err: unknown) => {
+    assert.ok(err instanceof MplusApiDeserializationError);
+    assert.match(err.message, /Missing required field 'result'/);
+    return true;
+  });
 });
 
 test('getRelation NOT-FOUND leaves relation undefined', async () => {
   responseXml = envelope(
-    '<ns1:GetRelationResponse>' +
-    '<ns1:result>GET-RELATION-RESULT-NOT-FOUND</ns1:result>' +
-    '</ns1:GetRelationResponse>',
+    '<ns1:GetRelationResponse>' + '<ns1:result>GET-RELATION-RESULT-NOT-FOUND</ns1:result>' + '</ns1:GetRelationResponse>',
   );
   const resp = await makeClient().getRelation(99);
   assert.equal(resp.result, 'GET-RELATION-RESULT-NOT-FOUND');

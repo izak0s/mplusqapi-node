@@ -11,10 +11,29 @@ export const DEFAULT_TIME_ZONE = 'Europe/Amsterdam';
  * with different timezones is not supported.
  */
 let activeTimeZone = DEFAULT_TIME_ZONE;
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getFormatter(tz: string): Intl.DateTimeFormat {
+  let dtf = formatterCache.get(tz);
+  if (!dtf) {
+    dtf = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    formatterCache.set(tz, dtf);
+  }
+  return dtf;
+}
 
 export function setTimeZone(tz: string): void {
   // Throws RangeError on an invalid zone — surface it at construction time.
-  new Intl.DateTimeFormat('en-US', { timeZone: tz });
+  getFormatter(tz);
   activeTimeZone = tz;
 }
 
@@ -22,52 +41,37 @@ export function getTimeZone(): string {
   return activeTimeZone;
 }
 
-/** Offset (ms) of `tz` from UTC at the given instant. Positive = east of UTC. */
-function zoneOffsetMs(instant: number, tz: string): number {
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hourCycle: 'h23',
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-  });
+interface ZonedParts {
+  year: number;
+  mon: number;
+  day: number;
+  hour: number;
+  min: number;
+  sec: number;
+}
+
+/** Wall-clock components of an instant rendered in `tz`. */
+function zonedPartsOf(date: Date, tz: string): ZonedParts {
   const m: Record<string, number> = {};
-  for (const p of dtf.formatToParts(new Date(instant))) {
+  for (const p of getFormatter(tz).formatToParts(date)) {
     if (p.type !== 'literal') m[p.type] = Number(p.value);
   }
-  const asUTC = Date.UTC(m.year, m.month - 1, m.day, m.hour, m.minute, m.second);
-  return asUTC - instant;
+  return { year: m.year, mon: m.month, day: m.day, hour: m.hour, min: m.minute, sec: m.second };
+}
+
+/** Offset (ms) of `tz` from UTC at the given instant. Positive = east of UTC. */
+function zoneOffsetMs(instant: number, tz: string): number {
+  const p = zonedPartsOf(new Date(instant), tz);
+  return Date.UTC(p.year, p.mon - 1, p.day, p.hour, p.min, p.sec) - instant;
 }
 
 /** Wall-clock components in `tz` → the UTC instant they denote. */
-function zonedToUtc(
-  year: number, mon: number, day: number,
-  hour: number, min: number, sec: number, tz: string,
-): Date {
+function zonedToUtc(year: number, mon: number, day: number, hour: number, min: number, sec: number, tz: string): Date {
   const guess = Date.UTC(year, mon - 1, day, hour, min, sec);
   // Two passes converge across DST boundaries (offset depends on the instant).
   const off1 = zoneOffsetMs(guess, tz);
   const off2 = zoneOffsetMs(guess - off1, tz);
   return new Date(guess - off2);
-}
-
-interface ZonedParts {
-  year: number; mon: number; day: number;
-  hour: number; min: number; sec: number;
-}
-
-/** Wall-clock components of an instant rendered in `tz`. */
-function zonedPartsOf(date: Date, tz: string): ZonedParts {
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hourCycle: 'h23',
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-  });
-  const m: Record<string, number> = {};
-  for (const p of dtf.formatToParts(date)) {
-    if (p.type !== 'literal') m[p.type] = Number(p.value);
-  }
-  return { year: m.year, mon: m.month, day: m.day, hour: m.hour, min: m.minute, sec: m.second };
 }
 
 /** True if `tz` is observing daylight saving at the given instant. */

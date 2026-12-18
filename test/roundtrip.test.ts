@@ -1,8 +1,8 @@
-import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { parseEnvelopeBody } from '../src/soap';
-import * as S from '../src/generated/serializer';
+import { test } from 'node:test';
 import * as D from '../src/generated/deserializer';
+import * as S from '../src/generated/serializer';
+import { parseEnvelopeBody } from '../src/soap';
 
 test('serializeCreateOrderV3Request emits inherited and nested fields', () => {
   const xml = S.serializeCreateOrderV3Request(
@@ -43,9 +43,7 @@ test('getRelationResponse round-trip: XML → parse → typed object', () => {
 
   const parsed = parseEnvelopeBody(xml);
   assert.ok('data' in parsed);
-  const resp = D.deserializeGetRelationResponse(
-    parsed.data['getRelationResponse'] as Record<string, unknown>,
-  );
+  const resp = D.deserializeGetRelationResponse(parsed.data['getRelationResponse'] as Record<string, unknown>);
 
   assert.equal(resp.result, 'GET-RELATION-RESULT-OK');
   assert.ok(resp.relation, 'relation present on OK result');
@@ -75,9 +73,7 @@ test('xsd:decimal fields survive as exact strings end-to-end', () => {
 
   const parsed = parseEnvelopeBody(xml);
   assert.ok('data' in parsed);
-  const line = D.deserializeSalesLineContractLine(
-    parsed.data['wrapper'] as Record<string, unknown>,
-  );
+  const line = D.deserializeSalesLineContractLine(parsed.data['wrapper'] as Record<string, unknown>);
 
   // trailing zeros preserved — the parser must not coerce to float
   assert.equal(line.quantity, '2.000');

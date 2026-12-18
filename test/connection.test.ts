@@ -1,6 +1,6 @@
-import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { resolveConnection, SoapTransport, HttpClient, HttpRequest, TransportOptions } from '../src/transport';
+import { test } from 'node:test';
+import { type HttpClient, type HttpRequest, resolveConnection, SoapTransport, type TransportOptions } from '../src/transport';
 
 const basic = (ident: string, secret: string) => `Basic ${Buffer.from(`${ident}:${secret}`).toString('base64')}`;
 
@@ -68,14 +68,19 @@ test('rejects non-https, unparsable, credential-bearing endpoints and unknown au
   assert.throws(() => resolveConnection({ endpoint: 'http://api.mpluskassa.nl/', auth }), /must use https:/);
   assert.throws(() => resolveConnection({ endpoint: 'not a url', auth }), TypeError);
   assert.throws(() => resolveConnection({ endpoint: 'https://u:p@api.mpluskassa.nl/', auth }), /must not contain credentials/);
-  const unknownType = { endpoint: 'https://api.mpluskassa.nl/', auth: { type: 'oauth', ident: 'i', secret: 's' } } as unknown as TransportOptions;
+  const unknownType = {
+    endpoint: 'https://api.mpluskassa.nl/',
+    auth: { type: 'oauth', ident: 'i', secret: 's' },
+  } as unknown as TransportOptions;
   assert.throws(() => resolveConnection(unknownType), /Unknown auth type: oauth/);
 });
 
 test('deprecated host/port/ident/secret: same URL as before, warns once', () => {
   const original = process.emitWarning;
   const warnings: unknown[][] = [];
-  process.emitWarning = ((...args: unknown[]) => { warnings.push(args); }) as typeof process.emitWarning;
+  process.emitWarning = ((...args: unknown[]) => {
+    warnings.push(args);
+  }) as typeof process.emitWarning;
   try {
     const legacy = { host: 'api.mpluskassa.nl', port: 12345, ident: 'a b', secret: 'x&y' };
     const first = resolveConnection(legacy);
@@ -95,11 +100,14 @@ test('SoapTransport sends the resolved URL, auth, and context headers with every
     requests.push(req);
     return { status: 200, body: '<ok/>' };
   };
-  const transport = new SoapTransport({
-    endpoint: 'https://api.mpluskassa.nl/mplus/',
-    auth: { ident: 'i', secret: 's' },
-    context: { employeeNumber: 5, workplace: { branchNumber: 1, workplaceNumber: 3 } },
-  }, http);
+  const transport = new SoapTransport(
+    {
+      endpoint: 'https://api.mpluskassa.nl/mplus/',
+      auth: { ident: 'i', secret: 's' },
+      context: { employeeNumber: 5, workplace: { branchNumber: 1, workplaceNumber: 3 } },
+    },
+    http,
+  );
   await transport.send('getApiVersion', '<xml/>');
   assert.equal(requests[0].url, 'https://api.mpluskassa.nl/mplus/');
   assert.equal(requests[0].headers['Authorization'], basic('i', 's'));
@@ -111,11 +119,14 @@ test('SoapTransport sends the resolved URL, auth, and context headers with every
 test('invalid options throw before the process-wide time zone is changed', async () => {
   const { getTimeZone } = await import('../src/datetime');
   const before = getTimeZone();
-  assert.throws(() => new SoapTransport({
-    endpoint: 'http://api.mpluskassa.nl/',
-    auth: { ident: 'i', secret: 's' },
-    timezone: 'America/New_York',
-  }));
+  assert.throws(
+    () =>
+      new SoapTransport({
+        endpoint: 'http://api.mpluskassa.nl/',
+        auth: { ident: 'i', secret: 's' },
+        timezone: 'America/New_York',
+      }),
+  );
   assert.equal(getTimeZone(), before);
 });
 

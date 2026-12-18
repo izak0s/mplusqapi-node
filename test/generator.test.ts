@@ -1,5 +1,5 @@
-import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
 import { generateAll } from '../scripts/generate';
 
 const FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>

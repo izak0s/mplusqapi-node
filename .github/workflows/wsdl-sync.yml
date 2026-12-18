@@ -13,12 +13,12 @@ jobs:
   regenerate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22.x
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
 
       - name: Regenerate from latest public WSDL
         env:
@@ -30,12 +30,12 @@ jobs:
       - name: Detect changes
         id: diff
         run: |
-          if git diff --quiet -- src/generated README.md; then
+          if git diff --quiet -- src/generated README.md API.md; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "WSDL unchanged — nothing to do."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git diff --stat -- src/generated README.md
+            git diff --stat -- src/generated README.md API.md
           fi
 
       - name: Validate regenerated code
@@ -75,12 +75,13 @@ jobs:
 
       - name: Create or update PR
         if: steps.diff.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           branch: auto/wsdl-update
           add-paths: |
             src/generated
             README.md
+            API.md
           commit-message: ':sparkles: Regenerate from upstream WSDL'
           title: 'Regenerate from upstream WSDL'
           body: ${{ steps.prbody.outputs.body }}

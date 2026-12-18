@@ -55,7 +55,9 @@
     "generate": "ts-node --project scripts/tsconfig.json scripts/generate.ts",
     "generate:local": "ts-node --project scripts/tsconfig.json scripts/generate.ts wsdl.xml",
     "sync:readme": "ts-node --project scripts/tsconfig.json scripts/sync-readme.ts",
-    "check": "npm run build && npm run test:types && npm test",
+    "check": "npm run build && npm run test:types && npm run lint && npm test",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
     "test": "node --require ts-node/register/transpile-only --test test/*.test.ts",
     "test:types": "tsc --noEmit -p tsconfig.json",
     "prepack": "npm run build",
@@ -65,6 +67,7 @@
     "fast-xml-parser": "^5.12.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@types/node": "^26.0.1",
     "ts-node": "^10.9.2",
     "tsup": "^9.0.0",

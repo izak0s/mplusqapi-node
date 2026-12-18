@@ -1,12 +1,7 @@
 import { Agent, request as httpsRequest } from 'node:https';
-import {
-  MplusApiClientError,
-  MplusApiCommunicationError,
-  MplusApiServerError,
-  MplusApiFaultError,
-} from './errors';
-import { parseEnvelopeBody } from './soap';
 import { setTimeZone } from './datetime';
+import { MplusApiClientError, MplusApiCommunicationError, MplusApiFaultError, MplusApiServerError } from './errors';
+import { parseEnvelopeBody } from './soap';
 
 /** Errors where the connection was never established — the request cannot have been processed. */
 const SAFE_RETRY_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
@@ -83,9 +78,7 @@ let legacyWarningEmitted = false;
 export function resolveConnection(options: TransportOptions): { url: string; headers: Record<string, string> } {
   const isLegacy = options.endpoint === undefined;
   const endpoint = isLegacy ? `https://${options.host}:${options.port}/` : options.endpoint;
-  const auth: AuthOptions = isLegacy
-    ? { type: 'query', ident: options.ident, secret: options.secret }
-    : options.auth;
+  const auth: AuthOptions = isLegacy ? { type: 'query', ident: options.ident, secret: options.secret } : options.auth;
 
   const url = new URL(endpoint);
   if (url.protocol !== 'https:') throw new Error(`Endpoint URL must use https: (got ${url.protocol})`);
@@ -147,6 +140,21 @@ function abortError(): NodeJS.ErrnoException {
   const e = new Error('Request aborted') as NodeJS.ErrnoException;
   e.code = 'ABORT_ERR';
   return e;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(abortError());
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 const keepAliveAgent = new Agent({ keepAlive: true });
@@ -249,8 +257,13 @@ export class SoapTransport {
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       if (attempt > 0) {
         // Full jitter on exponential backoff to avoid synchronized retries.
-        const backoff = this.retryDelay * Math.pow(2, attempt - 1);
-        await new Promise(resolve => setTimeout(resolve, backoff * (0.5 + Math.random() * 0.5)));
+        const backoff = this.retryDelay * 2 ** (attempt - 1);
+        try {
+          await sleep(backoff * (0.5 + Math.random() * 0.5), this.signal);
+        } catch (err) {
+          const e = err as NodeJS.ErrnoException;
+          throw new MplusApiCommunicationError(e.message, xmlRequest, '', e.code);
+        }
       }
       try {
         return await this.sendOnce(operationName, xmlRequest, rid);
@@ -283,7 +296,7 @@ export class SoapTransport {
         url: this.url,
         headers: {
           ...this.baseHeaders,
-          'SOAPAction': operationName,
+          SOAPAction: operationName,
           'X-Request-Id': requestId,
         },
         body: xmlRequest,
@@ -327,12 +340,6 @@ export class SoapTransport {
       }
     }
 
-    throw new MplusApiCommunicationError(
-      `HTTP ${response.status}`,
-      xmlRequest,
-      xmlResponse,
-      undefined,
-      response.status,
-    );
+    throw new MplusApiCommunicationError(`HTTP ${response.status}`, xmlRequest, xmlResponse, undefined, response.status);
   }
 }

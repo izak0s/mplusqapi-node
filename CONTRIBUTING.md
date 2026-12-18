@@ -59,7 +59,7 @@ source .env && npx ts-node --project scripts/tsconfig.json examples/basic.ts
 
 - Keep PRs focused; one concern per PR.
 - New behavior needs a test. Bug fixes need a test that fails without the fix.
-- CI (build, types, tests on Node 22/24/26) must pass.
+- CI (build, types, lint, tests on Node 22/24/26) must pass.
 - Don't bump the version in PRs. Releases are tagged by maintainers via `npm version`; merging the nightly `auto/wsdl-update` PR auto-bumps the minor version and publishes.
 
 ## Reporting bugs

@@ -1,11 +1,7 @@
-import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { SoapTransport, HttpClient, HttpRequest, HttpResponse } from '../src/transport';
-import {
-  MplusApiClientError,
-  MplusApiServerError,
-  MplusApiCommunicationError,
-} from '../src/errors';
+import { beforeEach, test } from 'node:test';
+import { MplusApiClientError, MplusApiCommunicationError, MplusApiServerError } from '../src/errors';
+import { type HttpClient, type HttpRequest, type HttpResponse, SoapTransport } from '../src/transport';
 
 // SoapTransport takes an injectable HttpClient; stub it so tests never touch a socket.
 let postCalls = 0;
@@ -24,13 +20,16 @@ beforeEach(() => {
 });
 
 function makeTransport(signal?: AbortSignal) {
-  return new SoapTransport({
-    endpoint: 'https://test.invalid/',
-    auth: { ident: 'ident', secret: 'secret' },
-    maxRetries: 2,
-    retryDelay: 1,
-    signal,
-  }, httpStub);
+  return new SoapTransport(
+    {
+      endpoint: 'https://test.invalid/',
+      auth: { ident: 'ident', secret: 'secret' },
+      maxRetries: 2,
+      retryDelay: 1,
+      signal,
+    },
+    httpStub,
+  );
 }
 
 function faultEnvelope(faultcode: string, faultstring: string): string {
@@ -59,73 +58,70 @@ test('send returns response body on success', async () => {
 
 test('HTTP error with Client.* fault throws MplusApiClientError without retry', async () => {
   httpImpl = async () => ({ status: 500, body: faultEnvelope('Client.ORDER_NOT_FOUND', 'Order not found') });
-  await assert.rejects(
-    makeTransport().send('getOrder', '<xml/>'),
-    (err: unknown) => {
-      assert.ok(err instanceof MplusApiClientError);
-      assert.equal(err.faultCode, 'Client.ORDER_NOT_FOUND');
-      assert.match(err.message, /getOrder: Order not found/);
-      assert.equal(err.xmlRequest, '<xml/>');
-      assert.ok(err.xmlResponse.includes('ORDER_NOT_FOUND'));
-      return true;
-    },
-  );
+  await assert.rejects(makeTransport().send('getOrder', '<xml/>'), (err: unknown) => {
+    assert.ok(err instanceof MplusApiClientError);
+    assert.equal(err.name, 'MplusApiClientError');
+    assert.equal(err.faultCode, 'Client.ORDER_NOT_FOUND');
+    assert.match(err.message, /getOrder: Order not found/);
+    assert.equal(err.xmlRequest, '<xml/>');
+    assert.ok(err.xmlResponse.includes('ORDER_NOT_FOUND'));
+    return true;
+  });
   assert.equal(postCalls, 1, 'client faults must not be retried');
 });
 
 test('HTTP error with Server.* fault throws MplusApiServerError without retry', async () => {
   httpImpl = async () => ({ status: 500, body: faultEnvelope('Server.INTERNAL', 'boom') });
-  await assert.rejects(makeTransport().send('getOrder', '<xml/>'), MplusApiServerError);
+  await assert.rejects(
+    makeTransport().send('getOrder', '<xml/>'),
+    (err: unknown) => err instanceof MplusApiServerError && err.name === 'MplusApiServerError',
+  );
   assert.equal(postCalls, 1);
 });
 
 test('connection-refused errors are retried (request never reached the server)', async () => {
-  httpImpl = async () => { throw codedError('ECONNREFUSED', 'connect ECONNREFUSED'); };
-  await assert.rejects(
-    makeTransport().send('getOrders', '<xml/>'),
-    MplusApiCommunicationError,
-  );
+  httpImpl = async () => {
+    throw codedError('ECONNREFUSED', 'connect ECONNREFUSED');
+  };
+  await assert.rejects(makeTransport().send('getOrders', '<xml/>'), MplusApiCommunicationError);
   assert.equal(postCalls, 3, 'maxRetries=2 means 3 total attempts');
 });
 
 test('ambiguous network errors are NOT retried for non-idempotent calls', async () => {
-  httpImpl = async () => { throw codedError('ECONNRESET', 'socket hang up'); };
-  await assert.rejects(
-    makeTransport().send('createOrder', '<xml/>'),
-    (err: unknown) => {
-      assert.ok(err instanceof MplusApiCommunicationError);
-      assert.equal(err.code, 'ECONNRESET');
-      return true;
-    },
-  );
+  httpImpl = async () => {
+    throw codedError('ECONNRESET', 'socket hang up');
+  };
+  await assert.rejects(makeTransport().send('createOrder', '<xml/>'), (err: unknown) => {
+    assert.ok(err instanceof MplusApiCommunicationError);
+    assert.equal(err.code, 'ECONNRESET');
+    return true;
+  });
   assert.equal(postCalls, 1, 'reset after send could mean the order was created — no retry');
 });
 
 test('ambiguous network errors ARE retried for idempotent calls', async () => {
-  httpImpl = async () => { throw codedError('ECONNRESET', 'socket hang up'); };
-  await assert.rejects(
-    makeTransport().send('createOrderV3', '<xml/>', undefined, true),
-    MplusApiCommunicationError,
-  );
+  httpImpl = async () => {
+    throw codedError('ECONNRESET', 'socket hang up');
+  };
+  await assert.rejects(makeTransport().send('createOrderV3', '<xml/>', undefined, true), MplusApiCommunicationError);
   assert.equal(postCalls, 3);
 });
 
 test('HTTP error without fault body is not retried for non-idempotent calls', async () => {
   httpImpl = async () => ({ status: 502, body: '<html>Bad Gateway</html>' });
-  await assert.rejects(
-    makeTransport().send('createOrder', '<xml/>'),
-    (err: unknown) => {
-      assert.ok(err instanceof MplusApiCommunicationError);
-      assert.match(err.message, /HTTP 502/);
-      assert.equal(err.httpStatus, 502);
-      return true;
-    },
-  );
+  await assert.rejects(makeTransport().send('createOrder', '<xml/>'), (err: unknown) => {
+    assert.ok(err instanceof MplusApiCommunicationError);
+    assert.match(err.message, /HTTP 502/);
+    assert.equal(err.httpStatus, 502);
+    return true;
+  });
   assert.equal(postCalls, 1, 'server received the request — retry could duplicate it');
 });
 
 test('X-Request-Id is identical across retry attempts', async () => {
-  httpImpl = async () => { throw codedError('ECONNREFUSED', 'connect ECONNREFUSED'); };
+  httpImpl = async () => {
+    throw codedError('ECONNREFUSED', 'connect ECONNREFUSED');
+  };
   await assert.rejects(makeTransport().send('getOrders', '<xml/>'));
   assert.equal(postCalls, 3);
   const ids = postHeaders.map((h) => h['X-Request-Id']);
@@ -137,9 +133,37 @@ test('X-Request-Id is identical across retry attempts', async () => {
 test('aborted requests are not retried', async () => {
   const controller = new AbortController();
   controller.abort();
-  httpImpl = async () => { throw codedError('ABORT_ERR', 'Request aborted'); };
+  httpImpl = async () => {
+    throw codedError('ABORT_ERR', 'Request aborted');
+  };
   await assert.rejects(makeTransport(controller.signal).send('getOrders', '<xml/>'), MplusApiCommunicationError);
   assert.equal(postCalls, 1, 'aborted call must not be retried');
+});
+
+test('aborting during retry backoff cancels immediately', async () => {
+  const controller = new AbortController();
+  httpImpl = async () => {
+    setTimeout(() => controller.abort(), 10);
+    throw codedError('ECONNREFUSED', 'connect ECONNREFUSED');
+  };
+  const transport = new SoapTransport(
+    {
+      endpoint: 'https://test.invalid/',
+      auth: { ident: 'ident', secret: 'secret' },
+      maxRetries: 2,
+      retryDelay: 60_000,
+      signal: controller.signal,
+    },
+    httpStub,
+  );
+
+  const start = Date.now();
+  await assert.rejects(
+    transport.send('getOrders', '<xml/>'),
+    (err: unknown) => err instanceof MplusApiCommunicationError && err.code === 'ABORT_ERR',
+  );
+  assert.ok(Date.now() - start < 2000, 'should abort promptly instead of waiting for backoff');
+  assert.equal(postCalls, 1);
 });
 
 test('recovers when a retry succeeds', async () => {

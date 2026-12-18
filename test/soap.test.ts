@@ -1,14 +1,6 @@
-import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import {
-  buildEnvelope,
-  escapeXml,
-  parseEnvelopeBody,
-  serializeString,
-  serializeBoolean,
-  toArray,
-  NS_PREFIX,
-} from '../src/soap';
+import { test } from 'node:test';
+import { buildEnvelope, escapeXml, NS_PREFIX, parseEnvelopeBody, serializeBoolean, serializeString, toArray } from '../src/soap';
 
 test('buildEnvelope wraps body in SOAP 1.1 envelope', () => {
   const xml = buildEnvelope('getOrders', `<${NS_PREFIX}:request/>`);

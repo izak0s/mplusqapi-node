@@ -5,9 +5,10 @@ export const NS_TNS = 'urn:mplusqapi';
 export const NS_PREFIX = 'ns1';
 
 export function buildEnvelope(operationName: string, bodyXml: string): string {
-  const inner = bodyXml.length > 0
-    ? `<${NS_PREFIX}:${operationName}>${bodyXml}</${NS_PREFIX}:${operationName}>`
-    : `<${NS_PREFIX}:${operationName}/>`;
+  const inner =
+    bodyXml.length > 0
+      ? `<${NS_PREFIX}:${operationName}>${bodyXml}</${NS_PREFIX}:${operationName}>`
+      : `<${NS_PREFIX}:${operationName}/>`;
 
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
@@ -64,12 +65,7 @@ function stripNs(value: string): string {
 }
 
 export function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
 export function serializeString(elemName: string, value: string): string {
