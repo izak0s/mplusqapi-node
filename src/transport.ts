@@ -16,6 +16,13 @@ export interface TransportOptions {
   port: number;
   ident: string;
   secret: string;
+  /** Which employee should execute the action. Not supported by all API calls. */
+  employee?: number;
+  /** On which branch/workplace the action was executed. Not supported by all API calls. */
+  workplace?: {
+    branch: number;
+    workplace: number;
+  };
   /** Request timeout in seconds. Default: 30. */
   timeout?: number;
   /** Max retry attempts on network/transport errors. Default: 3. */
@@ -126,6 +133,13 @@ export class SoapTransport {
     this.retryDelay = options.retryDelay ?? 500;
     this.signal = options.signal;
     this.httpClient = httpClient;
+
+    if (options.employee) {
+      this.baseHeaders["Mplus-Employee"] = options.employee.toString();
+    }
+    if (options.workplace) {
+      this.baseHeaders["Mplus-Workplace"] = `${options.workplace.branch}.${options.workplace.workplace}`;
+    }
   }
 
   async send(operationName: string, xmlRequest: string, requestId?: string, idempotent = false): Promise<string> {
