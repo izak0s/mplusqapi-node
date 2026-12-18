@@ -153,7 +153,20 @@ const keepAliveAgent = new Agent({ keepAlive: true });
 
 const nodeHttpsClient: HttpClient = (req) =>
   new Promise<HttpResponse>((resolve, reject) => {
+    if (req.signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+
     const url = new URL(req.url);
+    let onAbort: (() => void) | undefined;
+    const cleanup = () => {
+      if (onAbort) {
+        req.signal?.removeEventListener('abort', onAbort);
+        onAbort = undefined;
+      }
+    };
+
     const clientReq = httpsRequest(
       {
         method: 'POST',
@@ -166,11 +179,22 @@ const nodeHttpsClient: HttpClient = (req) =>
       (res) => {
         const chunks: Buffer[] = [];
         res.on('data', (c: Buffer) => chunks.push(c));
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
+        res.on('error', (err) => {
+          cleanup();
+          reject(err);
+        });
+        res.on('end', () => {
+          cleanup();
+          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') });
+        });
       },
     );
 
-    clientReq.on('error', reject);
+    clientReq.on('error', (err) => {
+      cleanup();
+      reject(err);
+    });
+    clientReq.on('close', cleanup);
 
     if (req.timeoutMs > 0) {
       clientReq.setTimeout(req.timeoutMs, () => {
@@ -181,11 +205,8 @@ const nodeHttpsClient: HttpClient = (req) =>
     }
 
     if (req.signal) {
-      if (req.signal.aborted) {
-        clientReq.destroy(abortError());
-      } else {
-        req.signal.addEventListener('abort', () => clientReq.destroy(abortError()), { once: true });
-      }
+      onAbort = () => clientReq.destroy(abortError());
+      req.signal.addEventListener('abort', onAbort, { once: true });
     }
 
     clientReq.write(req.body);
