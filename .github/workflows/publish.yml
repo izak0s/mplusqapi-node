@@ -9,8 +9,6 @@ permissions:
   id-token: write # npm trusted publishing (OIDC) + provenance
 
 jobs:
-  # Full CI (build, type-check, tests across the Node matrix, pack check).
-  # Gates the release: publish does not run unless this passes.
   ci:
     uses: ./.github/workflows/ci.yml
 
@@ -19,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # diff spec/mplusqapi.wsdl against previous v* tag
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.x
@@ -27,7 +27,6 @@ jobs:
 
       # Trusted publishing needs npm >= 11.5.1; don't rely on the bundled one.
       - run: npm install -g npm@latest
-
       - run: npm ci --ignore-scripts
 
       - name: Verify tag matches package.json version
@@ -38,11 +37,42 @@ jobs:
             exit 1
           fi
 
-      # No token: authenticated via OIDC trusted publishing. Provenance is
-      # attached automatically once the repo is public.
       - run: npm publish --access public
 
       - name: Create GitHub release
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          prev=$(git tag --list 'v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -1)
+          if [ -n "$prev" ] && git show "$prev:spec/mplusqapi.wsdl" > /tmp/prev.wsdl 2>/dev/null; then
+            {
+              echo "## API changes since $prev"
+              echo ""
+              if cmp -s /tmp/prev.wsdl spec/mplusqapi.wsdl; then
+                echo "_None — internal/tooling release._"
+              else
+                npm run --silent diff:wsdl -- /tmp/prev.wsdl spec/mplusqapi.wsdl --max-chars=100000
+              fi
+              echo ""
+            } > /tmp/release-notes.md
+            gh release create "$GITHUB_REF_NAME" --generate-notes --notes-file /tmp/release-notes.md
+            {
+              echo 'notes<<NOTES_EOF'
+              cat /tmp/release-notes.md
+              echo 'NOTES_EOF'
+            } >> "$GITHUB_OUTPUT"
+          else
+            gh release create "$GITHUB_REF_NAME" --generate-notes
+          fi
+
+      - name: Telegram — released
+        uses: ./.github/actions/telegram
+        with:
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          chat-id: ${{ secrets.TELEGRAM_CHAT_ID }}
+          message: |
+            🚀 ${{ github.repository }} ${{ github.ref_name }} published to npm
+            https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+
+            ${{ steps.release.outputs.notes }}

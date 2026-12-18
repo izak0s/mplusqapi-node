@@ -3,9 +3,9 @@
  * Reads a WSDL URL or local WSDL file and writes src/generated/{types,serializer,deserializer,client}.ts
  *
  * Run:
- *   npm run generate                 # default: latest public WSDL from MplusKASSA's GitHub release
- *   npm run generate -- wsdl.xml     # local file
- *   npm run generate -- <url>        # explicit URL
+ *   npm run generate                 # default: committed spec/mplusqapi.wsdl
+ *   npm run generate:remote          # latest public WSDL from MplusKASSA's GitHub release
+ *   npm run generate -- <path|url>   # explicit local file or URL
  *   MPLUS_WSDL_URL=<url> npm run generate
  */
 
@@ -15,8 +15,9 @@ import * as https from 'node:https';
 import * as path from 'node:path';
 import { XMLParser } from 'fast-xml-parser';
 
-/** Canonical, always-latest WSDL — used when no arg or MPLUS_WSDL_URL is given. */
-const PUBLIC_WSDL_URL = 'https://github.com/MplusKASSA/mplusqapi-php/releases/latest/download/mplusqapi.wsdl';
+/** Canonical, always-latest WSDL URL. */
+export const PUBLIC_WSDL_URL = 'https://github.com/MplusKASSA/mplusqapi-php/releases/latest/download/mplusqapi.wsdl';
+const DEFAULT_WSDL_PATH = 'spec/mplusqapi.wsdl';
 
 // ---------------------------------------------------------------------------
 // Types for our intermediate representation
@@ -142,7 +143,7 @@ function inputTypeRef(tsType: string, wsdlType: string, enumNames: Set<string>):
   return `T.Input<T.${tsType}>`;
 }
 
-function buildListWrapperMap(complexTypes: ComplexTypeDef[]): ListWrapperMap {
+export function buildListWrapperMap(complexTypes: ComplexTypeDef[]): ListWrapperMap {
   const map: ListWrapperMap = new Map();
   for (const ct of complexTypes) {
     if (ct.fields.length === 1 && ct.fields[0].array) {
@@ -154,7 +155,7 @@ function buildListWrapperMap(complexTypes: ComplexTypeDef[]): ListWrapperMap {
 
 type PrimitiveWrapperMap = Map<string, FieldDef>;
 
-function buildPrimitiveWrapperMap(complexTypes: ComplexTypeDef[]): PrimitiveWrapperMap {
+export function buildPrimitiveWrapperMap(complexTypes: ComplexTypeDef[]): PrimitiveWrapperMap {
   const map: PrimitiveWrapperMap = new Map();
   for (const ct of complexTypes) {
     if (ct.fields.length === 1 && !ct.fields[0].array && (isPrimitive(ct.fields[0].tsType) || ct.fields[0].tsType === 'Date')) {
@@ -1250,7 +1251,13 @@ export function generateAll(xml: string): GenerateResult {
 
 async function main(): Promise<void> {
   const projectRoot = path.resolve(__dirname, '..');
-  const wsdlSourceArg = process.argv[2] ?? process.env.MPLUS_WSDL_URL ?? PUBLIC_WSDL_URL;
+  const rawArg = process.argv[2];
+  const wsdlSourceArg =
+    rawArg === '--remote'
+      ? PUBLIC_WSDL_URL
+      : (rawArg ??
+        process.env.MPLUS_WSDL_URL ??
+        (fs.existsSync(path.join(projectRoot, DEFAULT_WSDL_PATH)) ? DEFAULT_WSDL_PATH : PUBLIC_WSDL_URL));
   const wsdlSource = isUrl(wsdlSourceArg) ? wsdlSourceArg : path.resolve(projectRoot, wsdlSourceArg);
   const outDir = path.join(projectRoot, 'src', 'generated');
 

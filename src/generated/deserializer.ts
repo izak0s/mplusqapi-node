@@ -1045,6 +1045,29 @@ export function deserializeOrderInput(obj: Record<string, unknown>): T.OrderInpu
   return r as T.OrderInput;
 }
 
+export function deserializeOrderTypeList(obj: Record<string, unknown>): T.OrderTypeList {
+  const r: Partial<T.OrderTypeList> = {};
+  if (obj['orderType'] !== undefined) {
+    r.orderType = toArray(obj['orderType']).map(String) as T.OrderType[];
+  }
+  return r as T.OrderTypeList;
+}
+
+export function deserializeAddress(obj: Record<string, unknown>): T.Address {
+  const r: Partial<T.Address> = {};
+  if (obj['addressId'] !== undefined) r.addressId = String(obj['addressId']) as string;
+  if (obj['name'] !== undefined) r.name = String(obj['name']) as string;
+  if (obj['contact'] !== undefined) r.contact = String(obj['contact']) as string;
+  if (obj['address'] !== undefined) r.address = String(obj['address']) as string;
+  if (obj['zipcode'] !== undefined) r.zipcode = String(obj['zipcode']) as string;
+  if (obj['city'] !== undefined) r.city = String(obj['city']) as string;
+  if (obj['country'] !== undefined) r.country = String(obj['country']) as string;
+  if (obj['label'] !== undefined) r.label = String(obj['label']) as string;
+  if (obj['companyName'] !== undefined) r.companyName = String(obj['companyName']) as string;
+  if (obj['supplierInformation'] !== undefined) r.supplierInformation = String(obj['supplierInformation']) as string;
+  return r as T.Address;
+}
+
 export function deserializeYearNumber(obj: Record<string, unknown>): T.YearNumber {
   const r: Partial<T.YearNumber> = {};
   r.year = Number(obj['year']);
@@ -1066,15 +1089,6 @@ export function deserializeYearNumberPart(obj: Record<string, unknown>): T.YearN
   r.number = Number(obj['number']);
   r.part = Number(obj['part']);
   return r as T.YearNumberPart;
-}
-
-export function deserializeWorkplaceYearNumber(obj: Record<string, unknown>): T.WorkplaceYearNumber {
-  const r: Partial<T.WorkplaceYearNumber> = {};
-  r.branchNumber = Number(obj['branchNumber']);
-  r.workplaceNumber = Number(obj['workplaceNumber']);
-  r.year = Number(obj['year']);
-  r.number = Number(obj['number']);
-  return r as T.WorkplaceYearNumber;
 }
 
 export function deserializeWebhookExternalDiscount(obj: Record<string, unknown>): T.WebhookExternalDiscount {
@@ -1213,7 +1227,6 @@ export function deserializeLine(obj: Record<string, unknown>): T.Line {
   if (obj['articleAlterationId'] !== undefined) r.articleAlterationId = Number(obj['articleAlterationId']);
   if (obj['lineKind'] !== undefined) r.lineKind = String(obj['lineKind']) as T.LineKind;
   if (obj['salesOrderLineId'] !== undefined) r.salesOrderLineId = String(obj['salesOrderLineId']) as string;
-  if (obj['returnedLineId'] !== undefined) r.returnedLineId = String(obj['returnedLineId']) as string;
   return r as T.Line;
 }
 
@@ -1282,166 +1295,6 @@ export function deserializeLineInput(obj: Record<string, unknown>): T.LineInput 
   if (obj['articleAlterationId'] !== undefined) r.articleAlterationId = Number(obj['articleAlterationId']);
   if (obj['lineKind'] !== undefined) r.lineKind = String(obj['lineKind']) as T.LineKind;
   return r as T.LineInput;
-}
-
-export function deserializeAnswer(obj: Record<string, unknown>): T.Answer {
-  const r: Partial<T.Answer> = {};
-  if (obj['questionId'] !== undefined) r.questionId = Number(obj['questionId']);
-  if (obj['questionText'] !== undefined) r.questionText = String(obj['questionText']) as string;
-  if (obj['answerText'] !== undefined) r.answerText = String(obj['answerText']) as string;
-  return r as T.Answer;
-}
-
-export function deserializeAnswerList(obj: Record<string, unknown>): T.AnswerList {
-  const r: Partial<T.AnswerList> = {};
-  if (obj['answer'] !== undefined) {
-    r.answer = toArray(obj['answer']).map((v) => deserializeAnswer(v as Record<string, unknown>));
-  }
-  return r as T.AnswerList;
-}
-
-export function deserializeReceipt(obj: Record<string, unknown>): T.Receipt {
-  const r: Partial<T.Receipt> = {};
-  r.receiptId = String(obj['receiptId'] ?? '') as string;
-  if (obj['extReceiptId'] !== undefined) r.extReceiptId = String(obj['extReceiptId']) as string;
-  if (obj['orderIds'] !== undefined) {
-    const _w = obj['orderIds'] as Record<string, unknown>;
-    const _iv = (_w)['id'];
-    if (_iv !== undefined) {
-      r.orderIds = toArray(_iv).map(String);
-    } else {
-      r.orderIds = [];
-    }
-  } else {
-    r.orderIds = [];
-  }
-  if (obj['extOrderIds'] !== undefined) {
-    const _w = obj['extOrderIds'] as Record<string, unknown>;
-    const _iv = (_w)['id'];
-    if (_iv !== undefined) {
-      r.extOrderIds = toArray(_iv).map(String);
-    } else {
-      r.extOrderIds = [];
-    }
-  } else {
-    r.extOrderIds = [];
-  }
-  if (obj['transactionString'] !== undefined) r.transactionString = String(obj['transactionString']) as string;
-  if (obj['syncMarker'] !== undefined) r.syncMarker = Number(obj['syncMarker']);
-  if (obj['receiptNumber'] !== undefined) r.receiptNumber = deserializeWorkplaceYearNumber(obj['receiptNumber'] as Record<string, unknown>);
-  if (obj['receiptBarcode'] !== undefined) r.receiptBarcode = String(obj['receiptBarcode']) as string;
-  r.receiptType = String(obj['receiptType'] ?? '') as T.ReceiptType;
-  r.employeeNumber = Number(obj['employeeNumber']);
-  r.employeeName = String(obj['employeeName'] ?? '') as string;
-  r.entryTimestamp = deserializeDateTime(obj['entryTimestamp'] as Record<string, unknown> ?? {});
-  if (obj['relationNumber'] !== undefined) r.relationNumber = Number(obj['relationNumber']);
-  if (obj['relationName'] !== undefined) r.relationName = String(obj['relationName']) as string;
-  if (obj['relationCategoryId'] !== undefined) r.relationCategoryId = Number(obj['relationCategoryId']);
-  if (obj['relationBankAccountNumber'] !== undefined) r.relationBankAccountNumber = String(obj['relationBankAccountNumber']) as string;
-  r.financialDate = deserializeDate(obj['financialDate'] as Record<string, unknown> ?? {});
-  r.financialBranchNumber = Number(obj['financialBranchNumber']);
-  if (obj['financialExtBranchId'] !== undefined) r.financialExtBranchId = String(obj['financialExtBranchId']) as string;
-  r.workplaceNumber = Number(obj['workplaceNumber']);
-  if (obj['entryBranchNumber'] !== undefined) r.entryBranchNumber = Number(obj['entryBranchNumber']);
-  if (obj['entryExtBranchId'] !== undefined) r.entryExtBranchId = String(obj['entryExtBranchId']) as string;
-  if (obj['reference'] !== undefined) r.reference = String(obj['reference']) as string;
-  if (obj['activityId'] !== undefined) r.activityId = String(obj['activityId']) as string;
-  r.totalInclAmount = Number(obj['totalInclAmount']);
-  r.totalExclAmount = Number(obj['totalExclAmount']);
-  r.vatMethod = String(obj['vatMethod'] ?? '') as T.VatMethod;
-  if (obj['vatGroupList'] !== undefined) {
-    const _w = obj['vatGroupList'] as Record<string, unknown>;
-    const _iv = (_w)['vatGroup'];
-    if (_iv !== undefined) {
-      r.vatGroupList = toArray(_iv).map((v) => deserializeVatGroup(v as Record<string, unknown>));
-    } else {
-      r.vatGroupList = [];
-    }
-  } else {
-    r.vatGroupList = [];
-  }
-  if (obj['changeCounter'] !== undefined) r.changeCounter = Number(obj['changeCounter']);
-  if (obj['versionNumber'] !== undefined) r.versionNumber = Number(obj['versionNumber']);
-  r.paidAmount = Number(obj['paidAmount']);
-  r.state = String(obj['state'] ?? '') as T.ReceiptState;
-  if (obj['lineList'] !== undefined) {
-    const _w = obj['lineList'] as Record<string, unknown>;
-    const _iv = (_w)['line'];
-    if (_iv !== undefined) {
-      r.lineList = toArray(_iv).map((v) => deserializeLine(v as Record<string, unknown>));
-    } else {
-      r.lineList = [];
-    }
-  } else {
-    r.lineList = [];
-  }
-  if (obj['paymentList'] !== undefined) {
-    const _w = obj['paymentList'] as Record<string, unknown>;
-    const _iv = (_w)['payment'];
-    if (_iv !== undefined) {
-      r.paymentList = toArray(_iv).map((v) => deserializePayment(v as Record<string, unknown>));
-    } else {
-      r.paymentList = [];
-    }
-  } else {
-    r.paymentList = [];
-  }
-  if (obj['answerList'] !== undefined) {
-    const _w = obj['answerList'] as Record<string, unknown>;
-    const _iv = (_w)['answer'];
-    if (_iv !== undefined) {
-      r.answerList = toArray(_iv).map((v) => deserializeAnswer(v as Record<string, unknown>));
-    } else {
-      r.answerList = [];
-    }
-  } else {
-    r.answerList = [];
-  }
-  if (obj['vatChange'] !== undefined) r.vatChange = String(obj['vatChange']) as T.VatChange;
-  if (obj['numberOfGuests'] !== undefined) r.numberOfGuests = Number(obj['numberOfGuests']);
-  if (obj['creditedReceiptId'] !== undefined) r.creditedReceiptId = String(obj['creditedReceiptId']) as string;
-  if (obj['tableNumber'] !== undefined) r.tableNumber = Number(obj['tableNumber']);
-  if (obj['tableSubNumber'] !== undefined) r.tableSubNumber = Number(obj['tableSubNumber']);
-  if (obj['salesCategoryNumber'] !== undefined) r.salesCategoryNumber = Number(obj['salesCategoryNumber']);
-  if (obj['salesCategoryDescription'] !== undefined) r.salesCategoryDescription = String(obj['salesCategoryDescription']) as string;
-  if (obj['branchGroupNumber'] !== undefined) r.branchGroupNumber = Number(obj['branchGroupNumber']);
-  if (obj['ownerId'] !== undefined) r.ownerId = String(obj['ownerId']) as string;
-  if (obj['timelineEvents'] !== undefined) {
-    const _w = obj['timelineEvents'] as Record<string, unknown>;
-    const _iv = (_w)['event'];
-    if (_iv !== undefined) {
-      r.timelineEvents = toArray(_iv).map((v) => deserializeTimelineEvent(v as Record<string, unknown>));
-    } else {
-      r.timelineEvents = [];
-    }
-  } else {
-    r.timelineEvents = [];
-  }
-  if (obj['returnedReceiptId'] !== undefined) r.returnedReceiptId = String(obj['returnedReceiptId']) as string;
-  return r as T.Receipt;
-}
-
-export function deserializeOrderTypeList(obj: Record<string, unknown>): T.OrderTypeList {
-  const r: Partial<T.OrderTypeList> = {};
-  if (obj['orderType'] !== undefined) {
-    r.orderType = toArray(obj['orderType']).map(String) as T.OrderType[];
-  }
-  return r as T.OrderTypeList;
-}
-
-export function deserializeAddress(obj: Record<string, unknown>): T.Address {
-  const r: Partial<T.Address> = {};
-  if (obj['addressId'] !== undefined) r.addressId = String(obj['addressId']) as string;
-  if (obj['name'] !== undefined) r.name = String(obj['name']) as string;
-  if (obj['contact'] !== undefined) r.contact = String(obj['contact']) as string;
-  if (obj['address'] !== undefined) r.address = String(obj['address']) as string;
-  if (obj['zipcode'] !== undefined) r.zipcode = String(obj['zipcode']) as string;
-  if (obj['city'] !== undefined) r.city = String(obj['city']) as string;
-  if (obj['country'] !== undefined) r.country = String(obj['country']) as string;
-  if (obj['label'] !== undefined) r.label = String(obj['label']) as string;
-  if (obj['companyName'] !== undefined) r.companyName = String(obj['companyName']) as string;
-  if (obj['supplierInformation'] !== undefined) r.supplierInformation = String(obj['supplierInformation']) as string;
-  return r as T.Address;
 }
 
 export function deserializeText(obj: Record<string, unknown>): T.Text {
@@ -1791,6 +1644,22 @@ export function deserializeVoucherIssuanceRedeemableList(obj: Record<string, unk
     r.voucherIssuanceRedeemable = toArray(obj['voucherIssuanceRedeemable']).map((v) => deserializeVoucherIssuanceRedeemable(v as Record<string, unknown>));
   }
   return r as T.VoucherIssuanceRedeemableList;
+}
+
+export function deserializeAnswer(obj: Record<string, unknown>): T.Answer {
+  const r: Partial<T.Answer> = {};
+  if (obj['questionId'] !== undefined) r.questionId = Number(obj['questionId']);
+  if (obj['questionText'] !== undefined) r.questionText = String(obj['questionText']) as string;
+  if (obj['answerText'] !== undefined) r.answerText = String(obj['answerText']) as string;
+  return r as T.Answer;
+}
+
+export function deserializeAnswerList(obj: Record<string, unknown>): T.AnswerList {
+  const r: Partial<T.AnswerList> = {};
+  if (obj['answer'] !== undefined) {
+    r.answer = toArray(obj['answer']).map((v) => deserializeAnswer(v as Record<string, unknown>));
+  }
+  return r as T.AnswerList;
 }
 
 export function deserializeTransactionNumber(obj: Record<string, unknown>): T.TransactionNumber {
@@ -2243,6 +2112,15 @@ export function deserializeYearNumberVersion(obj: Record<string, unknown>): T.Ye
   r.number = Number(obj['number']);
   r.version = Number(obj['version']);
   return r as T.YearNumberVersion;
+}
+
+export function deserializeWorkplaceYearNumber(obj: Record<string, unknown>): T.WorkplaceYearNumber {
+  const r: Partial<T.WorkplaceYearNumber> = {};
+  r.branchNumber = Number(obj['branchNumber']);
+  r.workplaceNumber = Number(obj['workplaceNumber']);
+  r.year = Number(obj['year']);
+  r.number = Number(obj['number']);
+  return r as T.WorkplaceYearNumber;
 }
 
 export function deserializeNumberSet(obj: Record<string, unknown>): T.NumberSet {
@@ -3592,6 +3470,126 @@ export function deserializeOrderCategory(obj: Record<string, unknown>): T.OrderC
   r.allowCancel = obj['allowCancel'] === 'true' || obj['allowCancel'] === true;
   r.allowProcess = obj['allowProcess'] === 'true' || obj['allowProcess'] === true;
   return r as T.OrderCategory;
+}
+
+export function deserializeReceipt(obj: Record<string, unknown>): T.Receipt {
+  const r: Partial<T.Receipt> = {};
+  r.receiptId = String(obj['receiptId'] ?? '') as string;
+  if (obj['extReceiptId'] !== undefined) r.extReceiptId = String(obj['extReceiptId']) as string;
+  if (obj['orderIds'] !== undefined) {
+    const _w = obj['orderIds'] as Record<string, unknown>;
+    const _iv = (_w)['id'];
+    if (_iv !== undefined) {
+      r.orderIds = toArray(_iv).map(String);
+    } else {
+      r.orderIds = [];
+    }
+  } else {
+    r.orderIds = [];
+  }
+  if (obj['extOrderIds'] !== undefined) {
+    const _w = obj['extOrderIds'] as Record<string, unknown>;
+    const _iv = (_w)['id'];
+    if (_iv !== undefined) {
+      r.extOrderIds = toArray(_iv).map(String);
+    } else {
+      r.extOrderIds = [];
+    }
+  } else {
+    r.extOrderIds = [];
+  }
+  if (obj['transactionString'] !== undefined) r.transactionString = String(obj['transactionString']) as string;
+  if (obj['syncMarker'] !== undefined) r.syncMarker = Number(obj['syncMarker']);
+  if (obj['receiptNumber'] !== undefined) r.receiptNumber = deserializeWorkplaceYearNumber(obj['receiptNumber'] as Record<string, unknown>);
+  if (obj['receiptBarcode'] !== undefined) r.receiptBarcode = String(obj['receiptBarcode']) as string;
+  r.receiptType = String(obj['receiptType'] ?? '') as T.ReceiptType;
+  r.employeeNumber = Number(obj['employeeNumber']);
+  r.employeeName = String(obj['employeeName'] ?? '') as string;
+  r.entryTimestamp = deserializeDateTime(obj['entryTimestamp'] as Record<string, unknown> ?? {});
+  if (obj['relationNumber'] !== undefined) r.relationNumber = Number(obj['relationNumber']);
+  if (obj['relationName'] !== undefined) r.relationName = String(obj['relationName']) as string;
+  if (obj['relationCategoryId'] !== undefined) r.relationCategoryId = Number(obj['relationCategoryId']);
+  if (obj['relationBankAccountNumber'] !== undefined) r.relationBankAccountNumber = String(obj['relationBankAccountNumber']) as string;
+  r.financialDate = deserializeDate(obj['financialDate'] as Record<string, unknown> ?? {});
+  r.financialBranchNumber = Number(obj['financialBranchNumber']);
+  if (obj['financialExtBranchId'] !== undefined) r.financialExtBranchId = String(obj['financialExtBranchId']) as string;
+  r.workplaceNumber = Number(obj['workplaceNumber']);
+  if (obj['entryBranchNumber'] !== undefined) r.entryBranchNumber = Number(obj['entryBranchNumber']);
+  if (obj['entryExtBranchId'] !== undefined) r.entryExtBranchId = String(obj['entryExtBranchId']) as string;
+  if (obj['reference'] !== undefined) r.reference = String(obj['reference']) as string;
+  if (obj['activityId'] !== undefined) r.activityId = String(obj['activityId']) as string;
+  r.totalInclAmount = Number(obj['totalInclAmount']);
+  r.totalExclAmount = Number(obj['totalExclAmount']);
+  r.vatMethod = String(obj['vatMethod'] ?? '') as T.VatMethod;
+  if (obj['vatGroupList'] !== undefined) {
+    const _w = obj['vatGroupList'] as Record<string, unknown>;
+    const _iv = (_w)['vatGroup'];
+    if (_iv !== undefined) {
+      r.vatGroupList = toArray(_iv).map((v) => deserializeVatGroup(v as Record<string, unknown>));
+    } else {
+      r.vatGroupList = [];
+    }
+  } else {
+    r.vatGroupList = [];
+  }
+  if (obj['changeCounter'] !== undefined) r.changeCounter = Number(obj['changeCounter']);
+  if (obj['versionNumber'] !== undefined) r.versionNumber = Number(obj['versionNumber']);
+  r.paidAmount = Number(obj['paidAmount']);
+  r.state = String(obj['state'] ?? '') as T.ReceiptState;
+  if (obj['lineList'] !== undefined) {
+    const _w = obj['lineList'] as Record<string, unknown>;
+    const _iv = (_w)['line'];
+    if (_iv !== undefined) {
+      r.lineList = toArray(_iv).map((v) => deserializeLine(v as Record<string, unknown>));
+    } else {
+      r.lineList = [];
+    }
+  } else {
+    r.lineList = [];
+  }
+  if (obj['paymentList'] !== undefined) {
+    const _w = obj['paymentList'] as Record<string, unknown>;
+    const _iv = (_w)['payment'];
+    if (_iv !== undefined) {
+      r.paymentList = toArray(_iv).map((v) => deserializePayment(v as Record<string, unknown>));
+    } else {
+      r.paymentList = [];
+    }
+  } else {
+    r.paymentList = [];
+  }
+  if (obj['answerList'] !== undefined) {
+    const _w = obj['answerList'] as Record<string, unknown>;
+    const _iv = (_w)['answer'];
+    if (_iv !== undefined) {
+      r.answerList = toArray(_iv).map((v) => deserializeAnswer(v as Record<string, unknown>));
+    } else {
+      r.answerList = [];
+    }
+  } else {
+    r.answerList = [];
+  }
+  if (obj['vatChange'] !== undefined) r.vatChange = String(obj['vatChange']) as T.VatChange;
+  if (obj['numberOfGuests'] !== undefined) r.numberOfGuests = Number(obj['numberOfGuests']);
+  if (obj['creditedReceiptId'] !== undefined) r.creditedReceiptId = String(obj['creditedReceiptId']) as string;
+  if (obj['tableNumber'] !== undefined) r.tableNumber = Number(obj['tableNumber']);
+  if (obj['tableSubNumber'] !== undefined) r.tableSubNumber = Number(obj['tableSubNumber']);
+  if (obj['salesCategoryNumber'] !== undefined) r.salesCategoryNumber = Number(obj['salesCategoryNumber']);
+  if (obj['salesCategoryDescription'] !== undefined) r.salesCategoryDescription = String(obj['salesCategoryDescription']) as string;
+  if (obj['branchGroupNumber'] !== undefined) r.branchGroupNumber = Number(obj['branchGroupNumber']);
+  if (obj['ownerId'] !== undefined) r.ownerId = String(obj['ownerId']) as string;
+  if (obj['timelineEvents'] !== undefined) {
+    const _w = obj['timelineEvents'] as Record<string, unknown>;
+    const _iv = (_w)['event'];
+    if (_iv !== undefined) {
+      r.timelineEvents = toArray(_iv).map((v) => deserializeTimelineEvent(v as Record<string, unknown>));
+    } else {
+      r.timelineEvents = [];
+    }
+  } else {
+    r.timelineEvents = [];
+  }
+  return r as T.Receipt;
 }
 
 export function deserializeReceiptList(obj: Record<string, unknown>): T.ReceiptList {
@@ -7697,92 +7695,6 @@ export function deserializeSendMailRequest(obj: Record<string, unknown>): T.Send
   return r as T.SendMailRequest;
 }
 
-export function deserializeRecordTypeList(obj: Record<string, unknown>): T.RecordTypeList {
-  const r: Partial<T.RecordTypeList> = {};
-  if (obj['recordType'] !== undefined) {
-    r.recordType = toArray(obj['recordType']).map(String) as T.RecordType[];
-  }
-  return r as T.RecordTypeList;
-}
-
-export function deserializeGetSearchRecordsRequest(obj: Record<string, unknown>): T.GetSearchRecordsRequest {
-  const r: Partial<T.GetSearchRecordsRequest> = {};
-  r.text = String(obj['text'] ?? '') as string;
-  if (obj['limit'] !== undefined) r.limit = Number(obj['limit']);
-  if (obj['recordTypes'] !== undefined) {
-    const _w = obj['recordTypes'] as Record<string, unknown>;
-    const _iv = (_w)['recordType'];
-    if (_iv !== undefined) {
-      r.recordTypes = toArray(_iv).map(String) as T.RecordType[];
-    } else {
-      r.recordTypes = [];
-    }
-  } else {
-    r.recordTypes = [];
-  }
-  return r as T.GetSearchRecordsRequest;
-}
-
-export function deserializeDescriptionList(obj: Record<string, unknown>): T.DescriptionList {
-  const r: Partial<T.DescriptionList> = {};
-  if (obj['description'] !== undefined) {
-    r.description = toArray(obj['description']).map(String);
-  }
-  return r as T.DescriptionList;
-}
-
-export function deserializeRecord(obj: Record<string, unknown>): T.Record {
-  const r: Partial<T.Record> = {};
-  r.id = String(obj['id'] ?? '') as string;
-  r.title = String(obj['title'] ?? '') as string;
-  if (obj['descriptions'] !== undefined) {
-    const _w = obj['descriptions'] as Record<string, unknown>;
-    const _iv = (_w)['description'];
-    if (_iv !== undefined) {
-      r.descriptions = toArray(_iv).map(String);
-    } else {
-      r.descriptions = [];
-    }
-  } else {
-    r.descriptions = [];
-  }
-  if (obj['image'] !== undefined) r.image = deserializeSimpleImage(obj['image'] as Record<string, unknown>);
-  return r as T.Record;
-}
-
-export function deserializeRecordList(obj: Record<string, unknown>): T.RecordList {
-  const r: Partial<T.RecordList> = {};
-  if (obj['record'] !== undefined) {
-    r.record = toArray(obj['record']).map((v) => deserializeRecord(v as Record<string, unknown>));
-  }
-  return r as T.RecordList;
-}
-
-export function deserializeRecordGroup(obj: Record<string, unknown>): T.RecordGroup {
-  const r: Partial<T.RecordGroup> = {};
-  r.type = String(obj['type'] ?? '') as T.RecordType;
-  if (obj['records'] !== undefined) {
-    const _w = obj['records'] as Record<string, unknown>;
-    const _iv = (_w)['record'];
-    if (_iv !== undefined) {
-      r.records = toArray(_iv).map((v) => deserializeRecord(v as Record<string, unknown>));
-    } else {
-      r.records = [];
-    }
-  } else {
-    r.records = [];
-  }
-  return r as T.RecordGroup;
-}
-
-export function deserializeRecordGroupList(obj: Record<string, unknown>): T.RecordGroupList {
-  const r: Partial<T.RecordGroupList> = {};
-  if (obj['recordGroup'] !== undefined) {
-    r.recordGroup = toArray(obj['recordGroup']).map((v) => deserializeRecordGroup(v as Record<string, unknown>));
-  }
-  return r as T.RecordGroupList;
-}
-
 export function deserializegetSalesPriceListResponse(obj: Record<string, unknown>): T.getSalesPriceListResponse {
   const r: Partial<T.getSalesPriceListResponse> = {};
   if (obj['salesPrice'] !== undefined) {
@@ -9678,22 +9590,6 @@ export function deserializeSendMailResponse(obj: Record<string, unknown>): T.Sen
   return r as T.SendMailResponse;
 }
 
-export function deserializeGetSearchRecordsResponse(obj: Record<string, unknown>): T.GetSearchRecordsResponse {
-  const r: Partial<T.GetSearchRecordsResponse> = {};
-  if (obj['recordGroups'] !== undefined) {
-    const _w = obj['recordGroups'] as Record<string, unknown>;
-    const _iv = (_w)['recordGroup'];
-    if (_iv !== undefined) {
-      r.recordGroups = toArray(_iv).map((v) => deserializeRecordGroup(v as Record<string, unknown>));
-    } else {
-      r.recordGroups = [];
-    }
-  } else {
-    r.recordGroups = [];
-  }
-  return r as T.GetSearchRecordsResponse;
-}
-
 export function deserializeRequestDateFilter(obj: Record<string, unknown>): T.RequestDateFilter {
   const r: Partial<T.RequestDateFilter> = {};
   r.fromFinancialDate = new Date(String(obj['fromFinancialDate'] ?? ''));
@@ -10860,6 +10756,24 @@ export function deserializeUpdateArticleMenuRequest(obj: Record<string, unknown>
   return r as T.UpdateArticleMenuRequest;
 }
 
+export function deserializeUpdateOnlineAuthorizationTreeRequest(obj: Record<string, unknown>): T.UpdateOnlineAuthorizationTreeRequest {
+  const r: Partial<T.UpdateOnlineAuthorizationTreeRequest> = {};
+  if (obj['authorizationList'] !== undefined) {
+    const _w = obj['authorizationList'] as Record<string, unknown>;
+    const _iv = (_w)['authorizations'];
+    if (_iv !== undefined) {
+      r.authorizationList = toArray(_iv).map((v) => deserializeAuthorization(v as Record<string, unknown>));
+    } else {
+      r.authorizationList = [];
+    }
+  } else {
+    r.authorizationList = [];
+  }
+  r.onlineAuthorizationsVersion = String(obj['onlineAuthorizationsVersion'] ?? '') as string;
+  if (obj['id'] !== undefined) r.id = String(obj['id']) as string;
+  return r as T.UpdateOnlineAuthorizationTreeRequest;
+}
+
 export function deserializeGetOwnerLabelsRequest(obj: Record<string, unknown>): T.GetOwnerLabelsRequest {
   const r: Partial<T.GetOwnerLabelsRequest> = {};
   r.activeOnly = obj['activeOnly'] === 'true' || obj['activeOnly'] === true;
@@ -11514,60 +11428,6 @@ export function deserializeAuthorizationGroupList(obj: Record<string, unknown>):
   return r as T.AuthorizationGroupList;
 }
 
-export function deserializeSystemAuthorizationGroupDefaults(obj: Record<string, unknown>): T.SystemAuthorizationGroupDefaults {
-  const r: Partial<T.SystemAuthorizationGroupDefaults> = {};
-  r.systemGroupKey = String(obj['systemGroupKey'] ?? '') as T.SystemAuthorizationGroupKey;
-  if (obj['authorizationsList'] !== undefined) {
-    const _w = obj['authorizationsList'] as Record<string, unknown>;
-    const _iv = (_w)['authorizations'];
-    if (_iv !== undefined) {
-      r.authorizationsList = toArray(_iv).map((v) => deserializeGroupAuthorizationV2(v as Record<string, unknown>));
-    } else {
-      r.authorizationsList = [];
-    }
-  } else {
-    r.authorizationsList = [];
-  }
-  return r as T.SystemAuthorizationGroupDefaults;
-}
-
-export function deserializeSystemAuthorizationGroupDefaultsList(obj: Record<string, unknown>): T.SystemAuthorizationGroupDefaultsList {
-  const r: Partial<T.SystemAuthorizationGroupDefaultsList> = {};
-  if (obj['groups'] !== undefined) {
-    r.groups = toArray(obj['groups']).map((v) => deserializeSystemAuthorizationGroupDefaults(v as Record<string, unknown>));
-  }
-  return r as T.SystemAuthorizationGroupDefaultsList;
-}
-
-export function deserializeUpdateOnlineAuthorizationTreeRequest(obj: Record<string, unknown>): T.UpdateOnlineAuthorizationTreeRequest {
-  const r: Partial<T.UpdateOnlineAuthorizationTreeRequest> = {};
-  if (obj['authorizationList'] !== undefined) {
-    const _w = obj['authorizationList'] as Record<string, unknown>;
-    const _iv = (_w)['authorizations'];
-    if (_iv !== undefined) {
-      r.authorizationList = toArray(_iv).map((v) => deserializeAuthorization(v as Record<string, unknown>));
-    } else {
-      r.authorizationList = [];
-    }
-  } else {
-    r.authorizationList = [];
-  }
-  r.onlineAuthorizationsVersion = String(obj['onlineAuthorizationsVersion'] ?? '') as string;
-  if (obj['id'] !== undefined) r.id = String(obj['id']) as string;
-  if (obj['defaults'] !== undefined) {
-    const _w = obj['defaults'] as Record<string, unknown>;
-    const _iv = (_w)['groups'];
-    if (_iv !== undefined) {
-      r.defaults = toArray(_iv).map((v) => deserializeSystemAuthorizationGroupDefaults(v as Record<string, unknown>));
-    } else {
-      r.defaults = [];
-    }
-  } else {
-    r.defaults = [];
-  }
-  return r as T.UpdateOnlineAuthorizationTreeRequest;
-}
-
 export function deserializeGetAuthorizationTreeRequest(obj: Record<string, unknown>): T.GetAuthorizationTreeRequest {
   const r: Partial<T.GetAuthorizationTreeRequest> = {};
   if (obj['branchNumber'] !== undefined) r.branchNumber = Number(obj['branchNumber']);
@@ -12169,6 +12029,14 @@ export function deserializeUpdateArticleMenuResponse(obj: Record<string, unknown
   return r as T.UpdateArticleMenuResponse;
 }
 
+export function deserializeUpdateOnlineAuthorizationTreeResponse(obj: Record<string, unknown>): T.UpdateOnlineAuthorizationTreeResponse {
+  const r: Partial<T.UpdateOnlineAuthorizationTreeResponse> = {};
+  if (obj['result'] === undefined) throw new Error("Missing required field 'result' in UpdateOnlineAuthorizationTreeResponse");
+  r.result = String(obj['result'] ?? '') as T.UpdateOnlineAuthorizationTreeResult;
+  if (obj['errorMessage'] !== undefined) r.errorMessage = String(obj['errorMessage']) as string;
+  return r as T.UpdateOnlineAuthorizationTreeResponse;
+}
+
 export function deserializeGetOwnerLabelsResponse(obj: Record<string, unknown>): T.GetOwnerLabelsResponse {
   const r: Partial<T.GetOwnerLabelsResponse> = {};
   if (obj['ownerLabels'] !== undefined) {
@@ -12620,14 +12488,6 @@ export function deserializeGetAuthorizationGroupsResponse(obj: Record<string, un
     r.groupList = [];
   }
   return r as T.GetAuthorizationGroupsResponse;
-}
-
-export function deserializeUpdateOnlineAuthorizationTreeResponse(obj: Record<string, unknown>): T.UpdateOnlineAuthorizationTreeResponse {
-  const r: Partial<T.UpdateOnlineAuthorizationTreeResponse> = {};
-  if (obj['result'] === undefined) throw new Error("Missing required field 'result' in UpdateOnlineAuthorizationTreeResponse");
-  r.result = String(obj['result'] ?? '') as T.UpdateOnlineAuthorizationTreeResult;
-  if (obj['errorMessage'] !== undefined) r.errorMessage = String(obj['errorMessage']) as string;
-  return r as T.UpdateOnlineAuthorizationTreeResponse;
 }
 
 export function deserializeGetAuthorizationTreeResponse(obj: Record<string, unknown>): T.GetAuthorizationTreeResponse {
@@ -18364,108 +18224,6 @@ export function deserializeInvoiceLaterRequest(obj: Record<string, unknown>): T.
   return r as T.InvoiceLaterRequest;
 }
 
-export function deserializeReceiptReturnInfoLine(obj: Record<string, unknown>): T.ReceiptReturnInfoLine {
-  const r: Partial<T.ReceiptReturnInfoLine> = {};
-  r.lineId = String(obj['lineId'] ?? '') as string;
-  r.returnableQuantity = String(obj['returnableQuantity'] ?? '') as string;
-  if (obj['limitReason'] !== undefined) r.limitReason = String(obj['limitReason']) as string;
-  if (obj['group'] !== undefined) r.group = String(obj['group']) as string;
-  r.partialReturnAllowed = obj['partialReturnAllowed'] === 'true' || obj['partialReturnAllowed'] === true;
-  return r as T.ReceiptReturnInfoLine;
-}
-
-export function deserializeReceiptReturnInfoLineList(obj: Record<string, unknown>): T.ReceiptReturnInfoLineList {
-  const r: Partial<T.ReceiptReturnInfoLineList> = {};
-  if (obj['line'] !== undefined) {
-    r.line = toArray(obj['line']).map((v) => deserializeReceiptReturnInfoLine(v as Record<string, unknown>));
-  }
-  return r as T.ReceiptReturnInfoLineList;
-}
-
-export function deserializeGetReceiptReturnInfoRequest(obj: Record<string, unknown>): T.GetReceiptReturnInfoRequest {
-  const r: Partial<T.GetReceiptReturnInfoRequest> = {};
-  r.receiptId = String(obj['receiptId'] ?? '') as string;
-  return r as T.GetReceiptReturnInfoRequest;
-}
-
-export function deserializeReceiptInput(obj: Record<string, unknown>): T.ReceiptInput {
-  const r: Partial<T.ReceiptInput> = {};
-  r.employeeNumber = Number(obj['employeeNumber']);
-  if (obj['relationNumber'] !== undefined) r.relationNumber = Number(obj['relationNumber']);
-  r.financialBranchNumber = Number(obj['financialBranchNumber']);
-  r.entryBranchNumber = Number(obj['entryBranchNumber']);
-  if (obj['workplaceNumber'] !== undefined) r.workplaceNumber = Number(obj['workplaceNumber']);
-  if (obj['reference'] !== undefined) r.reference = String(obj['reference']) as string;
-  if (obj['vatMethod'] !== undefined) r.vatMethod = String(obj['vatMethod']) as T.VatMethod;
-  if (obj['vatChange'] !== undefined) r.vatChange = String(obj['vatChange']) as T.VatChange;
-  if (obj['lineList'] !== undefined) {
-    const _w = obj['lineList'] as Record<string, unknown>;
-    const _iv = (_w)['line'];
-    if (_iv !== undefined) {
-      r.lineList = toArray(_iv).map((v) => deserializeLineInput(v as Record<string, unknown>));
-    } else {
-      r.lineList = [];
-    }
-  } else {
-    r.lineList = [];
-  }
-  if (obj['orderCategoryNumber'] !== undefined) r.orderCategoryNumber = Number(obj['orderCategoryNumber']);
-  return r as T.ReceiptInput;
-}
-
-export function deserializeReceiptReturnLineInput(obj: Record<string, unknown>): T.ReceiptReturnLineInput {
-  const r: Partial<T.ReceiptReturnLineInput> = {};
-  r.lineId = String(obj['lineId'] ?? '') as string;
-  r.quantity = String(obj['quantity'] ?? '') as string;
-  return r as T.ReceiptReturnLineInput;
-}
-
-export function deserializeReceiptReturnLineInputList(obj: Record<string, unknown>): T.ReceiptReturnLineInputList {
-  const r: Partial<T.ReceiptReturnLineInputList> = {};
-  if (obj['line'] !== undefined) {
-    r.line = toArray(obj['line']).map((v) => deserializeReceiptReturnLineInput(v as Record<string, unknown>));
-  }
-  return r as T.ReceiptReturnLineInputList;
-}
-
-export function deserializeReceiptReturnInput(obj: Record<string, unknown>): T.ReceiptReturnInput {
-  const r: Partial<T.ReceiptReturnInput> = {};
-  r.receiptId = String(obj['receiptId'] ?? '') as string;
-  if (obj['lineList'] !== undefined) {
-    const _w = obj['lineList'] as Record<string, unknown>;
-    const _iv = (_w)['line'];
-    if (_iv !== undefined) {
-      r.lineList = toArray(_iv).map((v) => deserializeReceiptReturnLineInput(v as Record<string, unknown>));
-    } else {
-      r.lineList = [];
-    }
-  } else {
-    r.lineList = [];
-  }
-  if (obj['reason'] !== undefined) r.reason = String(obj['reason']) as string;
-  return r as T.ReceiptReturnInput;
-}
-
-export function deserializeProcessReceiptRequest(obj: Record<string, unknown>): T.ProcessReceiptRequest {
-  const r: Partial<T.ProcessReceiptRequest> = {};
-  r.idempotencyKey = String(obj['idempotencyKey'] ?? '') as string;
-  r.receipt = deserializeReceiptInput(obj['receipt'] as Record<string, unknown> ?? {});
-  if (obj['returnOf'] !== undefined) r.returnOf = deserializeReceiptReturnInput(obj['returnOf'] as Record<string, unknown>);
-  if (obj['paymentList'] !== undefined) {
-    const _w = obj['paymentList'] as Record<string, unknown>;
-    const _iv = (_w)['payment'];
-    if (_iv !== undefined) {
-      r.paymentList = toArray(_iv).map((v) => deserializePayment(v as Record<string, unknown>));
-    } else {
-      r.paymentList = [];
-    }
-  } else {
-    r.paymentList = [];
-  }
-  r.processorContext = deserializeSalesProcessorContext(obj['processorContext'] as Record<string, unknown> ?? {});
-  return r as T.ProcessReceiptRequest;
-}
-
 export function deserializeGetSalesRepeatTemplatesResponse(obj: Record<string, unknown>): T.GetSalesRepeatTemplatesResponse {
   const r: Partial<T.GetSalesRepeatTemplatesResponse> = {};
   if (obj['salesRepeatTemplateList'] !== undefined) {
@@ -19113,7 +18871,6 @@ export function deserializeGetInvoicesResponse(obj: Record<string, unknown>): T.
 export function deserializeCreditInvoiceV2Response(obj: Record<string, unknown>): T.CreditInvoiceV2Response {
   const r: Partial<T.CreditInvoiceV2Response> = {};
   if (obj['result'] !== undefined) r.result = String(obj['result']) as T.CreditInvoiceV2Result;
-  if (obj['message'] !== undefined) r.message = String(obj['message']) as string;
   return r as T.CreditInvoiceV2Response;
 }
 
@@ -19262,37 +19019,6 @@ export function deserializeInvoiceLaterResponse(obj: Record<string, unknown>): T
   if (obj['packingSlip'] !== undefined) r.packingSlip = deserializePackingSlip(obj['packingSlip'] as Record<string, unknown>);
   if (obj['processorResult'] !== undefined) r.processorResult = deserializeSalesProcessorResult(obj['processorResult'] as Record<string, unknown>);
   return r as T.InvoiceLaterResponse;
-}
-
-export function deserializeGetReceiptReturnInfoResponse(obj: Record<string, unknown>): T.GetReceiptReturnInfoResponse {
-  const r: Partial<T.GetReceiptReturnInfoResponse> = {};
-  if (obj['resultCode'] === undefined) throw new Error("Missing required field 'resultCode' in GetReceiptReturnInfoResponse");
-  r.resultCode = String(obj['resultCode'] ?? '') as T.GetReceiptReturnInfoResultCode;
-  if (obj['errorMessage'] !== undefined) r.errorMessage = String(obj['errorMessage']) as string;
-  if (obj['lineList'] !== undefined) {
-    const _w = obj['lineList'] as Record<string, unknown>;
-    const _iv = (_w)['line'];
-    if (_iv !== undefined) {
-      r.lineList = toArray(_iv).map((v) => deserializeReceiptReturnInfoLine(v as Record<string, unknown>));
-    } else {
-      r.lineList = [];
-    }
-  } else {
-    r.lineList = [];
-  }
-  return r as T.GetReceiptReturnInfoResponse;
-}
-
-export function deserializeProcessReceiptResponse(obj: Record<string, unknown>): T.ProcessReceiptResponse {
-  const r: Partial<T.ProcessReceiptResponse> = {};
-  if (obj['idempotencyResult'] === undefined) throw new Error("Missing required field 'idempotencyResult' in ProcessReceiptResponse");
-  r.idempotencyResult = String(obj['idempotencyResult'] ?? '') as T.IdempotencyResult;
-  if (obj['resultCode'] === undefined) throw new Error("Missing required field 'resultCode' in ProcessReceiptResponse");
-  r.resultCode = String(obj['resultCode'] ?? '') as T.ProcessReceiptResultCode;
-  if (obj['errorMessage'] !== undefined) r.errorMessage = String(obj['errorMessage']) as string;
-  if (obj['receipt'] !== undefined) r.receipt = deserializeReceipt(obj['receipt'] as Record<string, unknown>);
-  if (obj['processorResult'] !== undefined) r.processorResult = deserializeSalesProcessorResult(obj['processorResult'] as Record<string, unknown>);
-  return r as T.ProcessReceiptResponse;
 }
 
 export function deserializeWebhookConsumerEvent(obj: Record<string, unknown>): T.WebhookConsumerEvent {

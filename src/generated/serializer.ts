@@ -1831,6 +1831,53 @@ export function serializeOrderInput(obj: T.Input<T.OrderInput>, elemName: string
   return xml;
 }
 
+export function serializeOrderTypeList(obj: T.Input<T.OrderTypeList>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.orderType !== undefined && obj.orderType !== null) {
+    for (const item of obj.orderType) {
+      xml += serializeString('orderType', String(item));
+    }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeAddress(obj: T.Input<T.Address>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.addressId !== undefined && obj.addressId !== null) {
+    xml += serializeString('addressId', String(obj.addressId));
+  }
+  if (obj.name !== undefined && obj.name !== null) {
+    xml += serializeString('name', String(obj.name));
+  }
+  if (obj.contact !== undefined && obj.contact !== null) {
+    xml += serializeString('contact', String(obj.contact));
+  }
+  if (obj.address !== undefined && obj.address !== null) {
+    xml += serializeString('address', String(obj.address));
+  }
+  if (obj.zipcode !== undefined && obj.zipcode !== null) {
+    xml += serializeString('zipcode', String(obj.zipcode));
+  }
+  if (obj.city !== undefined && obj.city !== null) {
+    xml += serializeString('city', String(obj.city));
+  }
+  if (obj.country !== undefined && obj.country !== null) {
+    xml += serializeString('country', String(obj.country));
+  }
+  if (obj.label !== undefined && obj.label !== null) {
+    xml += serializeString('label', String(obj.label));
+  }
+  if (obj.companyName !== undefined && obj.companyName !== null) {
+    xml += serializeString('companyName', String(obj.companyName));
+  }
+  if (obj.supplierInformation !== undefined && obj.supplierInformation !== null) {
+    xml += serializeString('supplierInformation', String(obj.supplierInformation));
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
 export function serializeYearNumber(obj: T.Input<T.YearNumber>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.year !== undefined && obj.year !== null) {
@@ -1864,24 +1911,6 @@ export function serializeYearNumberPart(obj: T.Input<T.YearNumberPart>, elemName
   }
   if (obj.part !== undefined && obj.part !== null) {
     xml += serializeNumber('part', obj.part);
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeWorkplaceYearNumber(obj: T.Input<T.WorkplaceYearNumber>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.branchNumber !== undefined && obj.branchNumber !== null) {
-    xml += serializeNumber('branchNumber', obj.branchNumber);
-  }
-  if (obj.workplaceNumber !== undefined && obj.workplaceNumber !== null) {
-    xml += serializeNumber('workplaceNumber', obj.workplaceNumber);
-  }
-  if (obj.year !== undefined && obj.year !== null) {
-    xml += serializeNumber('year', obj.year);
-  }
-  if (obj.number !== undefined && obj.number !== null) {
-    xml += serializeNumber('number', obj.number);
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -2173,9 +2202,6 @@ export function serializeLine(obj: T.Input<T.Line>, elemName: string): string {
   if (obj.salesOrderLineId !== undefined && obj.salesOrderLineId !== null) {
     xml += serializeString('salesOrderLineId', String(obj.salesOrderLineId));
   }
-  if (obj.returnedLineId !== undefined && obj.returnedLineId !== null) {
-    xml += serializeString('returnedLineId', String(obj.returnedLineId));
-  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -2293,251 +2319,6 @@ export function serializeLineInput(obj: T.Input<T.LineInput>, elemName: string):
   }
   if (obj.lineKind !== undefined && obj.lineKind !== null) {
     xml += serializeString('lineKind', String(obj.lineKind));
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeAnswer(obj: T.Input<T.Answer>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.questionId !== undefined && obj.questionId !== null) {
-    xml += serializeNumber('questionId', obj.questionId);
-  }
-  if (obj.questionText !== undefined && obj.questionText !== null) {
-    xml += serializeString('questionText', String(obj.questionText));
-  }
-  if (obj.answerText !== undefined && obj.answerText !== null) {
-    xml += serializeString('answerText', String(obj.answerText));
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeAnswerList(obj: T.Input<T.AnswerList>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.answer !== undefined && obj.answer !== null) {
-    for (const item of obj.answer) {
-      xml += serializeAnswer(item, 'answer');
-    }
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeReceipt(obj: T.Input<T.Receipt>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.receiptId !== undefined && obj.receiptId !== null) {
-    xml += serializeString('receiptId', String(obj.receiptId));
-  }
-  if (obj.extReceiptId !== undefined && obj.extReceiptId !== null) {
-    xml += serializeString('extReceiptId', String(obj.extReceiptId));
-  }
-  if (obj.orderIds !== undefined && obj.orderIds !== null) {
-    xml += `<${NS_PREFIX}:orderIds>`;
-    for (const item of obj.orderIds) {
-      xml += serializeString('id', String(item));
-    }
-    xml += `</${NS_PREFIX}:orderIds>`;
-  }
-  if (obj.extOrderIds !== undefined && obj.extOrderIds !== null) {
-    xml += `<${NS_PREFIX}:extOrderIds>`;
-    for (const item of obj.extOrderIds) {
-      xml += serializeString('id', String(item));
-    }
-    xml += `</${NS_PREFIX}:extOrderIds>`;
-  }
-  if (obj.transactionString !== undefined && obj.transactionString !== null) {
-    xml += serializeString('transactionString', String(obj.transactionString));
-  }
-  if (obj.syncMarker !== undefined && obj.syncMarker !== null) {
-    xml += serializeNumber('syncMarker', obj.syncMarker);
-  }
-  if (obj.receiptNumber !== undefined && obj.receiptNumber !== null) {
-    xml += serializeWorkplaceYearNumber(obj.receiptNumber, 'receiptNumber');
-  }
-  if (obj.receiptBarcode !== undefined && obj.receiptBarcode !== null) {
-    xml += serializeString('receiptBarcode', String(obj.receiptBarcode));
-  }
-  if (obj.receiptType !== undefined && obj.receiptType !== null) {
-    xml += serializeString('receiptType', String(obj.receiptType));
-  }
-  if (obj.employeeNumber !== undefined && obj.employeeNumber !== null) {
-    xml += serializeNumber('employeeNumber', obj.employeeNumber);
-  }
-  if (obj.employeeName !== undefined && obj.employeeName !== null) {
-    xml += serializeString('employeeName', String(obj.employeeName));
-  }
-  if (obj.entryTimestamp !== undefined && obj.entryTimestamp !== null) {
-    xml += serializeDateTime('entryTimestamp', obj.entryTimestamp);
-  }
-  if (obj.relationNumber !== undefined && obj.relationNumber !== null) {
-    xml += serializeNumber('relationNumber', obj.relationNumber);
-  }
-  if (obj.relationName !== undefined && obj.relationName !== null) {
-    xml += serializeString('relationName', String(obj.relationName));
-  }
-  if (obj.relationCategoryId !== undefined && obj.relationCategoryId !== null) {
-    xml += serializeNumber('relationCategoryId', obj.relationCategoryId);
-  }
-  if (obj.relationBankAccountNumber !== undefined && obj.relationBankAccountNumber !== null) {
-    xml += serializeString('relationBankAccountNumber', String(obj.relationBankAccountNumber));
-  }
-  if (obj.financialDate !== undefined && obj.financialDate !== null) {
-    xml += serializeDate('financialDate', obj.financialDate);
-  }
-  if (obj.financialBranchNumber !== undefined && obj.financialBranchNumber !== null) {
-    xml += serializeNumber('financialBranchNumber', obj.financialBranchNumber);
-  }
-  if (obj.financialExtBranchId !== undefined && obj.financialExtBranchId !== null) {
-    xml += serializeString('financialExtBranchId', String(obj.financialExtBranchId));
-  }
-  if (obj.workplaceNumber !== undefined && obj.workplaceNumber !== null) {
-    xml += serializeNumber('workplaceNumber', obj.workplaceNumber);
-  }
-  if (obj.entryBranchNumber !== undefined && obj.entryBranchNumber !== null) {
-    xml += serializeNumber('entryBranchNumber', obj.entryBranchNumber);
-  }
-  if (obj.entryExtBranchId !== undefined && obj.entryExtBranchId !== null) {
-    xml += serializeString('entryExtBranchId', String(obj.entryExtBranchId));
-  }
-  if (obj.reference !== undefined && obj.reference !== null) {
-    xml += serializeString('reference', String(obj.reference));
-  }
-  if (obj.activityId !== undefined && obj.activityId !== null) {
-    xml += serializeString('activityId', String(obj.activityId));
-  }
-  if (obj.totalInclAmount !== undefined && obj.totalInclAmount !== null) {
-    xml += serializeNumber('totalInclAmount', obj.totalInclAmount);
-  }
-  if (obj.totalExclAmount !== undefined && obj.totalExclAmount !== null) {
-    xml += serializeNumber('totalExclAmount', obj.totalExclAmount);
-  }
-  if (obj.vatMethod !== undefined && obj.vatMethod !== null) {
-    xml += serializeString('vatMethod', String(obj.vatMethod));
-  }
-  if (obj.vatGroupList !== undefined && obj.vatGroupList !== null) {
-    xml += `<${NS_PREFIX}:vatGroupList>`;
-    for (const item of obj.vatGroupList) {
-      xml += serializeVatGroup(item, 'vatGroup');
-    }
-    xml += `</${NS_PREFIX}:vatGroupList>`;
-  }
-  if (obj.changeCounter !== undefined && obj.changeCounter !== null) {
-    xml += serializeNumber('changeCounter', obj.changeCounter);
-  }
-  if (obj.versionNumber !== undefined && obj.versionNumber !== null) {
-    xml += serializeNumber('versionNumber', obj.versionNumber);
-  }
-  if (obj.paidAmount !== undefined && obj.paidAmount !== null) {
-    xml += serializeNumber('paidAmount', obj.paidAmount);
-  }
-  if (obj.state !== undefined && obj.state !== null) {
-    xml += serializeString('state', String(obj.state));
-  }
-  if (obj.lineList !== undefined && obj.lineList !== null) {
-    xml += `<${NS_PREFIX}:lineList>`;
-    for (const item of obj.lineList) {
-      xml += serializeLine(item, 'line');
-    }
-    xml += `</${NS_PREFIX}:lineList>`;
-  }
-  if (obj.paymentList !== undefined && obj.paymentList !== null) {
-    xml += `<${NS_PREFIX}:paymentList>`;
-    for (const item of obj.paymentList) {
-      xml += serializePayment(item, 'payment');
-    }
-    xml += `</${NS_PREFIX}:paymentList>`;
-  }
-  if (obj.answerList !== undefined && obj.answerList !== null) {
-    xml += `<${NS_PREFIX}:answerList>`;
-    for (const item of obj.answerList) {
-      xml += serializeAnswer(item, 'answer');
-    }
-    xml += `</${NS_PREFIX}:answerList>`;
-  }
-  if (obj.vatChange !== undefined && obj.vatChange !== null) {
-    xml += serializeString('vatChange', String(obj.vatChange));
-  }
-  if (obj.numberOfGuests !== undefined && obj.numberOfGuests !== null) {
-    xml += serializeNumber('numberOfGuests', obj.numberOfGuests);
-  }
-  if (obj.creditedReceiptId !== undefined && obj.creditedReceiptId !== null) {
-    xml += serializeString('creditedReceiptId', String(obj.creditedReceiptId));
-  }
-  if (obj.tableNumber !== undefined && obj.tableNumber !== null) {
-    xml += serializeNumber('tableNumber', obj.tableNumber);
-  }
-  if (obj.tableSubNumber !== undefined && obj.tableSubNumber !== null) {
-    xml += serializeNumber('tableSubNumber', obj.tableSubNumber);
-  }
-  if (obj.salesCategoryNumber !== undefined && obj.salesCategoryNumber !== null) {
-    xml += serializeNumber('salesCategoryNumber', obj.salesCategoryNumber);
-  }
-  if (obj.salesCategoryDescription !== undefined && obj.salesCategoryDescription !== null) {
-    xml += serializeString('salesCategoryDescription', String(obj.salesCategoryDescription));
-  }
-  if (obj.branchGroupNumber !== undefined && obj.branchGroupNumber !== null) {
-    xml += serializeNumber('branchGroupNumber', obj.branchGroupNumber);
-  }
-  if (obj.ownerId !== undefined && obj.ownerId !== null) {
-    xml += serializeString('ownerId', String(obj.ownerId));
-  }
-  if (obj.timelineEvents !== undefined && obj.timelineEvents !== null) {
-    xml += `<${NS_PREFIX}:timelineEvents>`;
-    for (const item of obj.timelineEvents) {
-      xml += serializeTimelineEvent(item, 'event');
-    }
-    xml += `</${NS_PREFIX}:timelineEvents>`;
-  }
-  if (obj.returnedReceiptId !== undefined && obj.returnedReceiptId !== null) {
-    xml += serializeString('returnedReceiptId', String(obj.returnedReceiptId));
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeOrderTypeList(obj: T.Input<T.OrderTypeList>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.orderType !== undefined && obj.orderType !== null) {
-    for (const item of obj.orderType) {
-      xml += serializeString('orderType', String(item));
-    }
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeAddress(obj: T.Input<T.Address>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.addressId !== undefined && obj.addressId !== null) {
-    xml += serializeString('addressId', String(obj.addressId));
-  }
-  if (obj.name !== undefined && obj.name !== null) {
-    xml += serializeString('name', String(obj.name));
-  }
-  if (obj.contact !== undefined && obj.contact !== null) {
-    xml += serializeString('contact', String(obj.contact));
-  }
-  if (obj.address !== undefined && obj.address !== null) {
-    xml += serializeString('address', String(obj.address));
-  }
-  if (obj.zipcode !== undefined && obj.zipcode !== null) {
-    xml += serializeString('zipcode', String(obj.zipcode));
-  }
-  if (obj.city !== undefined && obj.city !== null) {
-    xml += serializeString('city', String(obj.city));
-  }
-  if (obj.country !== undefined && obj.country !== null) {
-    xml += serializeString('country', String(obj.country));
-  }
-  if (obj.label !== undefined && obj.label !== null) {
-    xml += serializeString('label', String(obj.label));
-  }
-  if (obj.companyName !== undefined && obj.companyName !== null) {
-    xml += serializeString('companyName', String(obj.companyName));
-  }
-  if (obj.supplierInformation !== undefined && obj.supplierInformation !== null) {
-    xml += serializeString('supplierInformation', String(obj.supplierInformation));
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -3088,6 +2869,32 @@ export function serializeVoucherIssuanceRedeemableList(obj: T.Input<T.VoucherIss
   return xml;
 }
 
+export function serializeAnswer(obj: T.Input<T.Answer>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.questionId !== undefined && obj.questionId !== null) {
+    xml += serializeNumber('questionId', obj.questionId);
+  }
+  if (obj.questionText !== undefined && obj.questionText !== null) {
+    xml += serializeString('questionText', String(obj.questionText));
+  }
+  if (obj.answerText !== undefined && obj.answerText !== null) {
+    xml += serializeString('answerText', String(obj.answerText));
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeAnswerList(obj: T.Input<T.AnswerList>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.answer !== undefined && obj.answer !== null) {
+    for (const item of obj.answer) {
+      xml += serializeAnswer(item, 'answer');
+    }
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
 export function serializeTransactionNumber(obj: T.Input<T.TransactionNumber>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.displayString !== undefined && obj.displayString !== null) {
@@ -3547,6 +3354,24 @@ export function serializeYearNumberVersion(obj: T.Input<T.YearNumberVersion>, el
   }
   if (obj.version !== undefined && obj.version !== null) {
     xml += serializeNumber('version', obj.version);
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeWorkplaceYearNumber(obj: T.Input<T.WorkplaceYearNumber>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.branchNumber !== undefined && obj.branchNumber !== null) {
+    xml += serializeNumber('branchNumber', obj.branchNumber);
+  }
+  if (obj.workplaceNumber !== undefined && obj.workplaceNumber !== null) {
+    xml += serializeNumber('workplaceNumber', obj.workplaceNumber);
+  }
+  if (obj.year !== undefined && obj.year !== null) {
+    xml += serializeNumber('year', obj.year);
+  }
+  if (obj.number !== undefined && obj.number !== null) {
+    xml += serializeNumber('number', obj.number);
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -6008,6 +5833,175 @@ export function serializeOrderCategory(obj: T.Input<T.OrderCategory>, elemName: 
   }
   if (obj.allowProcess !== undefined && obj.allowProcess !== null) {
     xml += serializeBoolean('allowProcess', obj.allowProcess);
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
+export function serializeReceipt(obj: T.Input<T.Receipt>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.receiptId !== undefined && obj.receiptId !== null) {
+    xml += serializeString('receiptId', String(obj.receiptId));
+  }
+  if (obj.extReceiptId !== undefined && obj.extReceiptId !== null) {
+    xml += serializeString('extReceiptId', String(obj.extReceiptId));
+  }
+  if (obj.orderIds !== undefined && obj.orderIds !== null) {
+    xml += `<${NS_PREFIX}:orderIds>`;
+    for (const item of obj.orderIds) {
+      xml += serializeString('id', String(item));
+    }
+    xml += `</${NS_PREFIX}:orderIds>`;
+  }
+  if (obj.extOrderIds !== undefined && obj.extOrderIds !== null) {
+    xml += `<${NS_PREFIX}:extOrderIds>`;
+    for (const item of obj.extOrderIds) {
+      xml += serializeString('id', String(item));
+    }
+    xml += `</${NS_PREFIX}:extOrderIds>`;
+  }
+  if (obj.transactionString !== undefined && obj.transactionString !== null) {
+    xml += serializeString('transactionString', String(obj.transactionString));
+  }
+  if (obj.syncMarker !== undefined && obj.syncMarker !== null) {
+    xml += serializeNumber('syncMarker', obj.syncMarker);
+  }
+  if (obj.receiptNumber !== undefined && obj.receiptNumber !== null) {
+    xml += serializeWorkplaceYearNumber(obj.receiptNumber, 'receiptNumber');
+  }
+  if (obj.receiptBarcode !== undefined && obj.receiptBarcode !== null) {
+    xml += serializeString('receiptBarcode', String(obj.receiptBarcode));
+  }
+  if (obj.receiptType !== undefined && obj.receiptType !== null) {
+    xml += serializeString('receiptType', String(obj.receiptType));
+  }
+  if (obj.employeeNumber !== undefined && obj.employeeNumber !== null) {
+    xml += serializeNumber('employeeNumber', obj.employeeNumber);
+  }
+  if (obj.employeeName !== undefined && obj.employeeName !== null) {
+    xml += serializeString('employeeName', String(obj.employeeName));
+  }
+  if (obj.entryTimestamp !== undefined && obj.entryTimestamp !== null) {
+    xml += serializeDateTime('entryTimestamp', obj.entryTimestamp);
+  }
+  if (obj.relationNumber !== undefined && obj.relationNumber !== null) {
+    xml += serializeNumber('relationNumber', obj.relationNumber);
+  }
+  if (obj.relationName !== undefined && obj.relationName !== null) {
+    xml += serializeString('relationName', String(obj.relationName));
+  }
+  if (obj.relationCategoryId !== undefined && obj.relationCategoryId !== null) {
+    xml += serializeNumber('relationCategoryId', obj.relationCategoryId);
+  }
+  if (obj.relationBankAccountNumber !== undefined && obj.relationBankAccountNumber !== null) {
+    xml += serializeString('relationBankAccountNumber', String(obj.relationBankAccountNumber));
+  }
+  if (obj.financialDate !== undefined && obj.financialDate !== null) {
+    xml += serializeDate('financialDate', obj.financialDate);
+  }
+  if (obj.financialBranchNumber !== undefined && obj.financialBranchNumber !== null) {
+    xml += serializeNumber('financialBranchNumber', obj.financialBranchNumber);
+  }
+  if (obj.financialExtBranchId !== undefined && obj.financialExtBranchId !== null) {
+    xml += serializeString('financialExtBranchId', String(obj.financialExtBranchId));
+  }
+  if (obj.workplaceNumber !== undefined && obj.workplaceNumber !== null) {
+    xml += serializeNumber('workplaceNumber', obj.workplaceNumber);
+  }
+  if (obj.entryBranchNumber !== undefined && obj.entryBranchNumber !== null) {
+    xml += serializeNumber('entryBranchNumber', obj.entryBranchNumber);
+  }
+  if (obj.entryExtBranchId !== undefined && obj.entryExtBranchId !== null) {
+    xml += serializeString('entryExtBranchId', String(obj.entryExtBranchId));
+  }
+  if (obj.reference !== undefined && obj.reference !== null) {
+    xml += serializeString('reference', String(obj.reference));
+  }
+  if (obj.activityId !== undefined && obj.activityId !== null) {
+    xml += serializeString('activityId', String(obj.activityId));
+  }
+  if (obj.totalInclAmount !== undefined && obj.totalInclAmount !== null) {
+    xml += serializeNumber('totalInclAmount', obj.totalInclAmount);
+  }
+  if (obj.totalExclAmount !== undefined && obj.totalExclAmount !== null) {
+    xml += serializeNumber('totalExclAmount', obj.totalExclAmount);
+  }
+  if (obj.vatMethod !== undefined && obj.vatMethod !== null) {
+    xml += serializeString('vatMethod', String(obj.vatMethod));
+  }
+  if (obj.vatGroupList !== undefined && obj.vatGroupList !== null) {
+    xml += `<${NS_PREFIX}:vatGroupList>`;
+    for (const item of obj.vatGroupList) {
+      xml += serializeVatGroup(item, 'vatGroup');
+    }
+    xml += `</${NS_PREFIX}:vatGroupList>`;
+  }
+  if (obj.changeCounter !== undefined && obj.changeCounter !== null) {
+    xml += serializeNumber('changeCounter', obj.changeCounter);
+  }
+  if (obj.versionNumber !== undefined && obj.versionNumber !== null) {
+    xml += serializeNumber('versionNumber', obj.versionNumber);
+  }
+  if (obj.paidAmount !== undefined && obj.paidAmount !== null) {
+    xml += serializeNumber('paidAmount', obj.paidAmount);
+  }
+  if (obj.state !== undefined && obj.state !== null) {
+    xml += serializeString('state', String(obj.state));
+  }
+  if (obj.lineList !== undefined && obj.lineList !== null) {
+    xml += `<${NS_PREFIX}:lineList>`;
+    for (const item of obj.lineList) {
+      xml += serializeLine(item, 'line');
+    }
+    xml += `</${NS_PREFIX}:lineList>`;
+  }
+  if (obj.paymentList !== undefined && obj.paymentList !== null) {
+    xml += `<${NS_PREFIX}:paymentList>`;
+    for (const item of obj.paymentList) {
+      xml += serializePayment(item, 'payment');
+    }
+    xml += `</${NS_PREFIX}:paymentList>`;
+  }
+  if (obj.answerList !== undefined && obj.answerList !== null) {
+    xml += `<${NS_PREFIX}:answerList>`;
+    for (const item of obj.answerList) {
+      xml += serializeAnswer(item, 'answer');
+    }
+    xml += `</${NS_PREFIX}:answerList>`;
+  }
+  if (obj.vatChange !== undefined && obj.vatChange !== null) {
+    xml += serializeString('vatChange', String(obj.vatChange));
+  }
+  if (obj.numberOfGuests !== undefined && obj.numberOfGuests !== null) {
+    xml += serializeNumber('numberOfGuests', obj.numberOfGuests);
+  }
+  if (obj.creditedReceiptId !== undefined && obj.creditedReceiptId !== null) {
+    xml += serializeString('creditedReceiptId', String(obj.creditedReceiptId));
+  }
+  if (obj.tableNumber !== undefined && obj.tableNumber !== null) {
+    xml += serializeNumber('tableNumber', obj.tableNumber);
+  }
+  if (obj.tableSubNumber !== undefined && obj.tableSubNumber !== null) {
+    xml += serializeNumber('tableSubNumber', obj.tableSubNumber);
+  }
+  if (obj.salesCategoryNumber !== undefined && obj.salesCategoryNumber !== null) {
+    xml += serializeNumber('salesCategoryNumber', obj.salesCategoryNumber);
+  }
+  if (obj.salesCategoryDescription !== undefined && obj.salesCategoryDescription !== null) {
+    xml += serializeString('salesCategoryDescription', String(obj.salesCategoryDescription));
+  }
+  if (obj.branchGroupNumber !== undefined && obj.branchGroupNumber !== null) {
+    xml += serializeNumber('branchGroupNumber', obj.branchGroupNumber);
+  }
+  if (obj.ownerId !== undefined && obj.ownerId !== null) {
+    xml += serializeString('ownerId', String(obj.ownerId));
+  }
+  if (obj.timelineEvents !== undefined && obj.timelineEvents !== null) {
+    xml += `<${NS_PREFIX}:timelineEvents>`;
+    for (const item of obj.timelineEvents) {
+      xml += serializeTimelineEvent(item, 'event');
+    }
+    xml += `</${NS_PREFIX}:timelineEvents>`;
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -12857,107 +12851,6 @@ export function serializeSendMailRequest(obj: T.Input<T.SendMailRequest>, elemNa
   return xml;
 }
 
-export function serializeRecordTypeList(obj: T.Input<T.RecordTypeList>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.recordType !== undefined && obj.recordType !== null) {
-    for (const item of obj.recordType) {
-      xml += serializeString('recordType', String(item));
-    }
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeGetSearchRecordsRequest(obj: T.Input<T.GetSearchRecordsRequest>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.text !== undefined && obj.text !== null) {
-    xml += serializeString('text', String(obj.text));
-  }
-  if (obj.limit !== undefined && obj.limit !== null) {
-    xml += serializeNumber('limit', obj.limit);
-  }
-  if (obj.recordTypes !== undefined && obj.recordTypes !== null) {
-    xml += `<${NS_PREFIX}:recordTypes>`;
-    for (const item of obj.recordTypes) {
-      xml += serializeString('recordType', String(item));
-    }
-    xml += `</${NS_PREFIX}:recordTypes>`;
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeDescriptionList(obj: T.Input<T.DescriptionList>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.description !== undefined && obj.description !== null) {
-    for (const item of obj.description) {
-      xml += serializeString('description', String(item));
-    }
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeRecord(obj: T.Input<T.Record>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.id !== undefined && obj.id !== null) {
-    xml += serializeString('id', String(obj.id));
-  }
-  if (obj.title !== undefined && obj.title !== null) {
-    xml += serializeString('title', String(obj.title));
-  }
-  if (obj.descriptions !== undefined && obj.descriptions !== null) {
-    xml += `<${NS_PREFIX}:descriptions>`;
-    for (const item of obj.descriptions) {
-      xml += serializeString('description', String(item));
-    }
-    xml += `</${NS_PREFIX}:descriptions>`;
-  }
-  if (obj.image !== undefined && obj.image !== null) {
-    xml += serializeSimpleImage(obj.image, 'image');
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeRecordList(obj: T.Input<T.RecordList>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.record !== undefined && obj.record !== null) {
-    for (const item of obj.record) {
-      xml += serializeRecord(item, 'record');
-    }
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeRecordGroup(obj: T.Input<T.RecordGroup>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.type !== undefined && obj.type !== null) {
-    xml += serializeString('type', String(obj.type));
-  }
-  if (obj.records !== undefined && obj.records !== null) {
-    xml += `<${NS_PREFIX}:records>`;
-    for (const item of obj.records) {
-      xml += serializeRecord(item, 'record');
-    }
-    xml += `</${NS_PREFIX}:records>`;
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeRecordGroupList(obj: T.Input<T.RecordGroupList>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.recordGroup !== undefined && obj.recordGroup !== null) {
-    for (const item of obj.recordGroup) {
-      xml += serializeRecordGroup(item, 'recordGroup');
-    }
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
 export function serializegetSalesPriceListResponse(obj: T.Input<T.getSalesPriceListResponse>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.salesPrice !== undefined && obj.salesPrice !== null) {
@@ -15155,19 +15048,6 @@ export function serializeSendMailResponse(obj: T.Input<T.SendMailResponse>, elem
   return xml;
 }
 
-export function serializeGetSearchRecordsResponse(obj: T.Input<T.GetSearchRecordsResponse>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.recordGroups !== undefined && obj.recordGroups !== null) {
-    xml += `<${NS_PREFIX}:recordGroups>`;
-    for (const item of obj.recordGroups) {
-      xml += serializeRecordGroup(item, 'recordGroup');
-    }
-    xml += `</${NS_PREFIX}:recordGroups>`;
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
 export function serializeRequestDateFilter(obj: T.Input<T.RequestDateFilter>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.fromFinancialDate !== undefined && obj.fromFinancialDate !== null) {
@@ -17083,6 +16963,25 @@ export function serializeUpdateArticleMenuRequest(obj: T.Input<T.UpdateArticleMe
   return xml;
 }
 
+export function serializeUpdateOnlineAuthorizationTreeRequest(obj: T.Input<T.UpdateOnlineAuthorizationTreeRequest>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.authorizationList !== undefined && obj.authorizationList !== null) {
+    xml += `<${NS_PREFIX}:authorizationList>`;
+    for (const item of obj.authorizationList) {
+      xml += serializeAuthorization(item, 'authorizations');
+    }
+    xml += `</${NS_PREFIX}:authorizationList>`;
+  }
+  if (obj.onlineAuthorizationsVersion !== undefined && obj.onlineAuthorizationsVersion !== null) {
+    xml += serializeString('onlineAuthorizationsVersion', String(obj.onlineAuthorizationsVersion));
+  }
+  if (obj.id !== undefined && obj.id !== null) {
+    xml += serializeString('id', String(obj.id));
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
 export function serializeGetOwnerLabelsRequest(obj: T.Input<T.GetOwnerLabelsRequest>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.activeOnly !== undefined && obj.activeOnly !== null) {
@@ -18169,59 +18068,6 @@ export function serializeAuthorizationGroupList(obj: T.Input<T.AuthorizationGrou
   return xml;
 }
 
-export function serializeSystemAuthorizationGroupDefaults(obj: T.Input<T.SystemAuthorizationGroupDefaults>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.systemGroupKey !== undefined && obj.systemGroupKey !== null) {
-    xml += serializeString('systemGroupKey', String(obj.systemGroupKey));
-  }
-  if (obj.authorizationsList !== undefined && obj.authorizationsList !== null) {
-    xml += `<${NS_PREFIX}:authorizationsList>`;
-    for (const item of obj.authorizationsList) {
-      xml += serializeGroupAuthorizationV2(item, 'authorizations');
-    }
-    xml += `</${NS_PREFIX}:authorizationsList>`;
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeSystemAuthorizationGroupDefaultsList(obj: T.Input<T.SystemAuthorizationGroupDefaultsList>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.groups !== undefined && obj.groups !== null) {
-    for (const item of obj.groups) {
-      xml += serializeSystemAuthorizationGroupDefaults(item, 'groups');
-    }
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeUpdateOnlineAuthorizationTreeRequest(obj: T.Input<T.UpdateOnlineAuthorizationTreeRequest>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.authorizationList !== undefined && obj.authorizationList !== null) {
-    xml += `<${NS_PREFIX}:authorizationList>`;
-    for (const item of obj.authorizationList) {
-      xml += serializeAuthorization(item, 'authorizations');
-    }
-    xml += `</${NS_PREFIX}:authorizationList>`;
-  }
-  if (obj.onlineAuthorizationsVersion !== undefined && obj.onlineAuthorizationsVersion !== null) {
-    xml += serializeString('onlineAuthorizationsVersion', String(obj.onlineAuthorizationsVersion));
-  }
-  if (obj.id !== undefined && obj.id !== null) {
-    xml += serializeString('id', String(obj.id));
-  }
-  if (obj.defaults !== undefined && obj.defaults !== null) {
-    xml += `<${NS_PREFIX}:defaults>`;
-    for (const item of obj.defaults) {
-      xml += serializeSystemAuthorizationGroupDefaults(item, 'groups');
-    }
-    xml += `</${NS_PREFIX}:defaults>`;
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
 export function serializeGetAuthorizationTreeRequest(obj: T.Input<T.GetAuthorizationTreeRequest>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.branchNumber !== undefined && obj.branchNumber !== null) {
@@ -19031,6 +18877,18 @@ export function serializeUpdateArticleMenuResponse(obj: T.Input<T.UpdateArticleM
   return xml;
 }
 
+export function serializeUpdateOnlineAuthorizationTreeResponse(obj: T.Input<T.UpdateOnlineAuthorizationTreeResponse>, elemName: string): string {
+  let xml = `<${NS_PREFIX}:${elemName}>`;
+  if (obj.result !== undefined && obj.result !== null) {
+    xml += serializeString('result', String(obj.result));
+  }
+  if (obj.errorMessage !== undefined && obj.errorMessage !== null) {
+    xml += serializeString('errorMessage', String(obj.errorMessage));
+  }
+  xml += `</${NS_PREFIX}:${elemName}>`;
+  return xml;
+}
+
 export function serializeGetOwnerLabelsResponse(obj: T.Input<T.GetOwnerLabelsResponse>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.ownerLabels !== undefined && obj.ownerLabels !== null) {
@@ -19692,18 +19550,6 @@ export function serializeGetAuthorizationGroupsResponse(obj: T.Input<T.GetAuthor
       xml += serializeAuthorizationGroup(item, 'groups');
     }
     xml += `</${NS_PREFIX}:groupList>`;
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeUpdateOnlineAuthorizationTreeResponse(obj: T.Input<T.UpdateOnlineAuthorizationTreeResponse>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.result !== undefined && obj.result !== null) {
-    xml += serializeString('result', String(obj.result));
-  }
-  if (obj.errorMessage !== undefined && obj.errorMessage !== null) {
-    xml += serializeString('errorMessage', String(obj.errorMessage));
   }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
@@ -27270,154 +27116,6 @@ export function serializeInvoiceLaterRequest(obj: T.Input<T.InvoiceLaterRequest>
   return xml;
 }
 
-export function serializeReceiptReturnInfoLine(obj: T.Input<T.ReceiptReturnInfoLine>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.lineId !== undefined && obj.lineId !== null) {
-    xml += serializeString('lineId', String(obj.lineId));
-  }
-  if (obj.returnableQuantity !== undefined && obj.returnableQuantity !== null) {
-    xml += serializeString('returnableQuantity', String(obj.returnableQuantity));
-  }
-  if (obj.limitReason !== undefined && obj.limitReason !== null) {
-    xml += serializeString('limitReason', String(obj.limitReason));
-  }
-  if (obj.group !== undefined && obj.group !== null) {
-    xml += serializeString('group', String(obj.group));
-  }
-  if (obj.partialReturnAllowed !== undefined && obj.partialReturnAllowed !== null) {
-    xml += serializeBoolean('partialReturnAllowed', obj.partialReturnAllowed);
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeReceiptReturnInfoLineList(obj: T.Input<T.ReceiptReturnInfoLineList>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.line !== undefined && obj.line !== null) {
-    for (const item of obj.line) {
-      xml += serializeReceiptReturnInfoLine(item, 'line');
-    }
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeGetReceiptReturnInfoRequest(obj: T.Input<T.GetReceiptReturnInfoRequest>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.receiptId !== undefined && obj.receiptId !== null) {
-    xml += serializeString('receiptId', String(obj.receiptId));
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeReceiptInput(obj: T.Input<T.ReceiptInput>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.employeeNumber !== undefined && obj.employeeNumber !== null) {
-    xml += serializeNumber('employeeNumber', obj.employeeNumber);
-  }
-  if (obj.relationNumber !== undefined && obj.relationNumber !== null) {
-    xml += serializeNumber('relationNumber', obj.relationNumber);
-  }
-  if (obj.financialBranchNumber !== undefined && obj.financialBranchNumber !== null) {
-    xml += serializeNumber('financialBranchNumber', obj.financialBranchNumber);
-  }
-  if (obj.entryBranchNumber !== undefined && obj.entryBranchNumber !== null) {
-    xml += serializeNumber('entryBranchNumber', obj.entryBranchNumber);
-  }
-  if (obj.workplaceNumber !== undefined && obj.workplaceNumber !== null) {
-    xml += serializeNumber('workplaceNumber', obj.workplaceNumber);
-  }
-  if (obj.reference !== undefined && obj.reference !== null) {
-    xml += serializeString('reference', String(obj.reference));
-  }
-  if (obj.vatMethod !== undefined && obj.vatMethod !== null) {
-    xml += serializeString('vatMethod', String(obj.vatMethod));
-  }
-  if (obj.vatChange !== undefined && obj.vatChange !== null) {
-    xml += serializeString('vatChange', String(obj.vatChange));
-  }
-  if (obj.lineList !== undefined && obj.lineList !== null) {
-    xml += `<${NS_PREFIX}:lineList>`;
-    for (const item of obj.lineList) {
-      xml += serializeLineInput(item, 'line');
-    }
-    xml += `</${NS_PREFIX}:lineList>`;
-  }
-  if (obj.orderCategoryNumber !== undefined && obj.orderCategoryNumber !== null) {
-    xml += serializeNumber('orderCategoryNumber', obj.orderCategoryNumber);
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeReceiptReturnLineInput(obj: T.Input<T.ReceiptReturnLineInput>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.lineId !== undefined && obj.lineId !== null) {
-    xml += serializeString('lineId', String(obj.lineId));
-  }
-  if (obj.quantity !== undefined && obj.quantity !== null) {
-    xml += serializeString('quantity', String(obj.quantity));
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeReceiptReturnLineInputList(obj: T.Input<T.ReceiptReturnLineInputList>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.line !== undefined && obj.line !== null) {
-    for (const item of obj.line) {
-      xml += serializeReceiptReturnLineInput(item, 'line');
-    }
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeReceiptReturnInput(obj: T.Input<T.ReceiptReturnInput>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.receiptId !== undefined && obj.receiptId !== null) {
-    xml += serializeString('receiptId', String(obj.receiptId));
-  }
-  if (obj.lineList !== undefined && obj.lineList !== null) {
-    xml += `<${NS_PREFIX}:lineList>`;
-    for (const item of obj.lineList) {
-      xml += serializeReceiptReturnLineInput(item, 'line');
-    }
-    xml += `</${NS_PREFIX}:lineList>`;
-  }
-  if (obj.reason !== undefined && obj.reason !== null) {
-    xml += serializeString('reason', String(obj.reason));
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeProcessReceiptRequest(obj: T.Input<T.ProcessReceiptRequest>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.idempotencyKey !== undefined && obj.idempotencyKey !== null) {
-    xml += serializeString('idempotencyKey', String(obj.idempotencyKey));
-  }
-  if (obj.receipt !== undefined && obj.receipt !== null) {
-    xml += serializeReceiptInput(obj.receipt, 'receipt');
-  }
-  if (obj.returnOf !== undefined && obj.returnOf !== null) {
-    xml += serializeReceiptReturnInput(obj.returnOf, 'returnOf');
-  }
-  if (obj.paymentList !== undefined && obj.paymentList !== null) {
-    xml += `<${NS_PREFIX}:paymentList>`;
-    for (const item of obj.paymentList) {
-      xml += serializePayment(item, 'payment');
-    }
-    xml += `</${NS_PREFIX}:paymentList>`;
-  }
-  if (obj.processorContext !== undefined && obj.processorContext !== null) {
-    xml += serializeSalesProcessorContext(obj.processorContext, 'processorContext');
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
 export function serializeGetSalesRepeatTemplatesResponse(obj: T.Input<T.GetSalesRepeatTemplatesResponse>, elemName: string): string {
   let xml = `<${NS_PREFIX}:${elemName}>`;
   if (obj.salesRepeatTemplateList !== undefined && obj.salesRepeatTemplateList !== null) {
@@ -28087,9 +27785,6 @@ export function serializeCreditInvoiceV2Response(obj: T.Input<T.CreditInvoiceV2R
   if (obj.result !== undefined && obj.result !== null) {
     xml += serializeString('result', String(obj.result));
   }
-  if (obj.message !== undefined && obj.message !== null) {
-    xml += serializeString('message', String(obj.message));
-  }
   xml += `</${NS_PREFIX}:${elemName}>`;
   return xml;
 }
@@ -28248,46 +27943,6 @@ export function serializeInvoiceLaterResponse(obj: T.Input<T.InvoiceLaterRespons
   }
   if (obj.packingSlip !== undefined && obj.packingSlip !== null) {
     xml += serializePackingSlip(obj.packingSlip, 'packingSlip');
-  }
-  if (obj.processorResult !== undefined && obj.processorResult !== null) {
-    xml += serializeSalesProcessorResult(obj.processorResult, 'processorResult');
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeGetReceiptReturnInfoResponse(obj: T.Input<T.GetReceiptReturnInfoResponse>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.resultCode !== undefined && obj.resultCode !== null) {
-    xml += serializeString('resultCode', String(obj.resultCode));
-  }
-  if (obj.errorMessage !== undefined && obj.errorMessage !== null) {
-    xml += serializeString('errorMessage', String(obj.errorMessage));
-  }
-  if (obj.lineList !== undefined && obj.lineList !== null) {
-    xml += `<${NS_PREFIX}:lineList>`;
-    for (const item of obj.lineList) {
-      xml += serializeReceiptReturnInfoLine(item, 'line');
-    }
-    xml += `</${NS_PREFIX}:lineList>`;
-  }
-  xml += `</${NS_PREFIX}:${elemName}>`;
-  return xml;
-}
-
-export function serializeProcessReceiptResponse(obj: T.Input<T.ProcessReceiptResponse>, elemName: string): string {
-  let xml = `<${NS_PREFIX}:${elemName}>`;
-  if (obj.idempotencyResult !== undefined && obj.idempotencyResult !== null) {
-    xml += serializeString('idempotencyResult', String(obj.idempotencyResult));
-  }
-  if (obj.resultCode !== undefined && obj.resultCode !== null) {
-    xml += serializeString('resultCode', String(obj.resultCode));
-  }
-  if (obj.errorMessage !== undefined && obj.errorMessage !== null) {
-    xml += serializeString('errorMessage', String(obj.errorMessage));
-  }
-  if (obj.receipt !== undefined && obj.receipt !== null) {
-    xml += serializeReceipt(obj.receipt, 'receipt');
   }
   if (obj.processorResult !== undefined && obj.processorResult !== null) {
     xml += serializeSalesProcessorResult(obj.processorResult, 'processorResult');
@@ -32144,12 +31799,6 @@ export function serializeSendMailBody(request: T.Input<T.SendMailRequest>): stri
   return xml;
 }
 
-export function serializeGetSearchRecordsBody(request: T.Input<T.GetSearchRecordsRequest>): string {
-  let xml = '';
-  xml += serializeGetSearchRecordsRequest(request!, 'request');
-  return xml;
-}
-
 export function serializeGetConfigurationBody(request: T.Input<T.GetConfigurationRequest>): string {
   let xml = '';
   xml += serializeGetConfigurationRequest(request!, 'request');
@@ -32334,6 +31983,12 @@ export function serializeUpdateArticleMenuBody(request: T.Input<T.UpdateArticleM
   return xml;
 }
 
+export function serializeUpdateOnlineAuthorizationTreeBody(request: T.Input<T.UpdateOnlineAuthorizationTreeRequest>): string {
+  let xml = '';
+  xml += serializeUpdateOnlineAuthorizationTreeRequest(request!, 'request');
+  return xml;
+}
+
 export function serializeGetOwnerLabelsBody(request: T.Input<T.GetOwnerLabelsRequest>): string {
   let xml = '';
   xml += serializeGetOwnerLabelsRequest(request!, 'request');
@@ -32504,12 +32159,6 @@ export function serializeUpdateGroupAuthorizationsBody(request: T.Input<T.Update
 export function serializeGetAuthorizationGroupsBody(request: T.Input<T.GetAuthorizationGroupsRequest>): string {
   let xml = '';
   xml += serializeGetAuthorizationGroupsRequest(request!, 'request');
-  return xml;
-}
-
-export function serializeUpdateOnlineAuthorizationTreeBody(request: T.Input<T.UpdateOnlineAuthorizationTreeRequest>): string {
-  let xml = '';
-  xml += serializeUpdateOnlineAuthorizationTreeRequest(request!, 'request');
   return xml;
 }
 
@@ -33354,18 +33003,6 @@ export function serializeGetOrderQueueBody(request: T.Input<T.GetOrderQueueReque
 export function serializeInvoiceLaterBody(request: T.Input<T.InvoiceLaterRequest>): string {
   let xml = '';
   xml += serializeInvoiceLaterRequest(request!, 'request');
-  return xml;
-}
-
-export function serializeGetReceiptReturnInfoBody(request: T.Input<T.GetReceiptReturnInfoRequest>): string {
-  let xml = '';
-  xml += serializeGetReceiptReturnInfoRequest(request!, 'request');
-  return xml;
-}
-
-export function serializeProcessReceiptBody(request: T.Input<T.ProcessReceiptRequest>): string {
-  let xml = '';
-  xml += serializeProcessReceiptRequest(request!, 'request');
   return xml;
 }
 

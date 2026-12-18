@@ -23,6 +23,13 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci --ignore-scripts
+
+      - name: Generated code is in sync with committed WSDL
+        run: |
+          npm run generate
+          npm run sync:readme
+          git diff --exit-code -- src/generated README.md API.md
+
       - run: npm run build
       - run: npm run test:types
       - run: npm run lint

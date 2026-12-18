@@ -1,8 +1,7 @@
 name: Auto release
 
-# When the nightly WSDL-sync PR is merged, bump the minor version and push the
-# tag. The tag push triggers publish.yml (on: push tags 'v*'), which runs CI and
-# publishes to npm. No other PRs trigger this — only the bot branch below.
+# When the nightly WSDL-sync PR is merged, bump major (if breaking) or minor
+# and push the tag. The tag push triggers publish.yml (on: push tags 'v*').
 on:
   pull_request:
     types: [closed]
@@ -10,11 +9,16 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
 jobs:
   bump:
     if: >
       github.event.pull_request.merged == true &&
-      github.event.pull_request.head.ref == 'auto/wsdl-update'
+      github.event.pull_request.head.ref == 'auto/wsdl-update' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -26,13 +30,32 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.x
+          cache: npm
+      - run: npm ci --ignore-scripts
 
-      - name: Configure git
+      - name: Bump version and push tag
         run: |
+          if [ "${{ contains(github.event.pull_request.labels.*.name, 'release:skip') }}" = "true" ]; then
+            echo "release:skip label set — skipping automatic release."
+            exit 0
+          fi
+
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
 
-      - name: Bump minor version and push tag
-        run: |
-          npm version minor -m ':rocket: Publish WSDL update (%s)'
-          git push --follow-tags origin master
+          if [ "${{ contains(github.event.pull_request.labels.*.name, 'release:minor') }}" = "true" ]; then
+            level=minor
+          elif [ "${{ contains(github.event.pull_request.labels.*.name, 'release:patch') }}" = "true" ]; then
+            level=patch
+          elif [ "${{ contains(github.event.pull_request.labels.*.name, 'release:major') }}" = "true" ]; then
+            level=major
+          elif git show HEAD^:spec/mplusqapi.wsdl > /tmp/old.wsdl 2>/dev/null \
+            && [ "$(npm run --silent diff:wsdl -- /tmp/old.wsdl spec/mplusqapi.wsdl --verdict)" = "breaking" ]; then
+            level=major
+            echo "::warning::Breaking WSDL change detected — bumping MAJOR."
+          else
+            level=minor
+          fi
+
+          npm version "$level" -m ':rocket: Publish WSDL update (%s)'
+          git push --atomic --follow-tags origin master

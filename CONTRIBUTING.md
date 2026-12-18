@@ -9,12 +9,12 @@ npm ci
 ## Regenerate `src/generated/`
 
 ```bash
-npm run generate                 # default: latest public WSDL (MplusKASSA GitHub release)
-npm run generate -- '<wsdl-url>' # explicit URL
-npm run generate:local           # from the cached local wsdl.xml (gitignored; save one there first)
+npm run generate                 # default: committed spec/mplusqapi.wsdl
+npm run generate:remote          # latest public WSDL (MplusKASSA GitHub release)
+npm run generate -- '<wsdl-url>' # explicit URL or local file
 ```
 
-The default source is `PUBLIC_WSDL_URL` in `scripts/generate.ts` (the public release WSDL). The nightly `wsdl-sync.yml` uses this default and opens a PR on `auto/wsdl-update` when upstream changes.
+The committed WSDL lives at `spec/mplusqapi.wsdl`. The nightly `wsdl-sync.yml` fetches the latest upstream release, diffs it via `npm run diff:wsdl`, and opens a PR on `auto/wsdl-update` (auto-merging non-breaking updates and flagging breaking ones for review).
 
 ## Golden rule: never edit `src/generated/`
 
@@ -25,6 +25,7 @@ The default source is `PUBLIC_WSDL_URL` in `scripts/generate.ts` (the public rel
 ```bash
 npm run build       # tsup → dist/ (CJS + ESM + d.ts)
 npm run test:types  # tsc --noEmit over src + test + scripts
+npm run lint        # biome check
 npm test            # node:test suite
 npm run check       # all of the above — what CI runs
 ```

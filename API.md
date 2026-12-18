@@ -1,6 +1,6 @@
 # MplusKASSA API — method index
 
-All 372 SOAP operations of the MplusKASSA API (`urn:mplusqapi`), as exposed by
+All 391 SOAP operations of the MplusKASSA API (`urn:mplusqapi`), as exposed by
 [`@izak0s/mplusqapi-node`](https://www.npmjs.com/package/@izak0s/mplusqapi-node) as typed async
 methods on `MplusKassaClient`. See the [README](README.md) for installation and usage.
 
@@ -15,6 +15,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `addToPurchaseBook(request: Input<AddToPurchaseBookRequest>)` | `AddToPurchaseBookResponse` |
 | `addToTodoList(request: Input<AddToTodoListRequest>)` | `Struct2 \| undefined` |
 | `adjustPoints(request: Input<AdjustPointsRequest>)` | `AdjustPointsResponse` |
+| `assembleReport(request: Input<AssembleReportRequest>)` | `AssembleReportResponse` |
 | `assignButtonLayoutGroupToWorkplaces(request: Input<AssignButtonLayoutGroupToWorkplacesRequest>)` | `AssignButtonLayoutGroupToWorkplacesResponse` |
 | `cancelExternalPayment(params: { terminal?: Input<Terminal>; request?: Input<CancelExternalPaymentRequest> })` | `CancelExternalPaymentResponse` |
 | `cancelExternalPaymentV2(request: Input<ExternalPaymentWebhookRequest>)` | `ExternalPaymentWebhookResponse` |
@@ -57,6 +58,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `deleteArticleVariants(request: Input<DeleteArticleVariantsRequest>)` | `DeleteArticleVariantsResult` |
 | `deleteAuthorizationGroup(request: Input<DeleteAuthorizationGroupRequest>)` | `DeleteAuthorizationGroupResponse` |
 | `deleteButtonLayoutGroup(request: Input<DeleteButtonLayoutGroupRequest>)` | `DeleteButtonLayoutGroupResponse` |
+| `deleteDashboard(request: Input<DeleteDashboardRequest>)` | `DeleteDashboardResponse` |
 | `deletePreparationMethodGroup(request: Input<DeletePreparationMethodGroupRequest>)` | `DeletePreparationMethodGroupResponse` |
 | `deleteProductsFromArticleGroup(request: Input<DeleteProductsFromArticleGroupRequest>)` | `DeleteProductsFromArticleGroupResult` |
 | `deliverInterbranchShipment(request: Input<DeliverInterbranchShipmentRequest>)` | `DeliverInterbranchShipmentResponse` |
@@ -66,6 +68,8 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `determinePricing(request: Input<DeterminePricingRequest>)` | `DeterminePricingResponse` |
 | `EidSearch(request: Input<EidSearchRequest>)` | `EidSearchResponse` |
 | `encryptString(request: Input<EncryptStringRequest>)` | `string` |
+| `executeReportPreset(request: Input<ExecuteReportPresetRequest>)` | `ExecuteReportPresetResponse` |
+| `executeReportQueries(request: Input<ExecuteReportQueriesRequest>)` | `ExecuteReportQueriesResponse` |
 | `findEmployee(employee?: Input<Employee>)` | `FindEmployeeResponse` |
 | `findInvoice(extInvoiceId: string)` | `GetInvoiceResponse` |
 | `findOrder(extOrderId: string)` | `GetOrderResponse` |
@@ -121,6 +125,8 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `getCurrentSyncMarkersV2(request: Input<GetCurrentSyncMarkersV2Request>)` | `GetCurrentSyncMarkersV2Response` |
 | `getCurrentTableOrders(request: Input<GetCurrentTableOrdersRequest>)` | `Order[]` |
 | `getCustomFieldLists()` | `GetCustomFieldListsResponse` |
+| `getDashboard(request: Input<GetDashboardRequest>)` | `GetDashboardResponse` |
+| `getDashboards(request: Input<GetDashboardsRequest>)` | `GetDashboardsResponse` |
 | `getDatabaseVersion()` | `getDatabaseVersionResponse` |
 | `getDayStockConfiguration(request: Input<GetDayStockConfigurationRequest>)` | `DayStockConfiguration[]` |
 | `getDeliveryMethods()` | `DeliveryMethod[]` |
@@ -162,6 +168,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `getOrderCategories()` | `OrderCategory[] \| undefined` |
 | `getOrderChanges(request: Input<GetOrderChangesRequest>)` | `OrderChange[]` |
 | `getOrderHistory(request: Input<GetOrderHistoryRequest>)` | `OrderHistoryOrderDetailsList \| undefined` |
+| `getOrderQueue(request: Input<GetOrderQueueRequest>)` | `GetOrderQueueResponse` |
 | `getOrders(request: Input<GetOrdersRequest>)` | `Order[]` |
 | `getOrdersByExtOrderIds(request: Input<GetOrdersByExtOrderIdsRequest>)` | `Order[]` |
 | `getOrdersByReceipts(request: Input<GetOrdersByReceiptsRequest>)` | `Order[]` |
@@ -200,6 +207,8 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `getRelationPresence(request: Input<GetRelationPresenceRequest>)` | `GetRelationPresenceResponse` |
 | `getRelations(request?: Input<GetRelationsRequest>)` | `Relation[]` |
 | `getRenderedPrintLayout(request: Input<GetRenderedPrintLayoutRequest>)` | `GetRenderedPrintLayoutResponse` |
+| `getReportPresets(request: Input<GetReportPresetsRequest>)` | `GetReportPresetsResponse` |
+| `getReportQuerySources(request: Input<GetReportQuerySourcesRequest>)` | `GetReportQuerySourcesResponse` |
 | `getResolvedPrintTemplates(request: Input<GetResolvedPrintTemplatesRequest>)` | `GetResolvedPrintTemplatesResponse` |
 | `getRetailSpaceRental(request: Input<GetRetailSpaceRentalRequest>)` | `GetRetailSpaceRentalResponse` |
 | `getRetailSpaceRentals(request: Input<GetRetailSpaceRentalsRequest>)` | `RetailSpaceRental[]` |
@@ -228,6 +237,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `getTapTickTotals(request: Input<TapTickTotalsRequest>)` | `BranchTapTickTotals[] \| undefined` |
 | `getTerminalSettings(terminal?: Input<Terminal>)` | `GetTerminalSettingsResponse` |
 | `getTicketCounterSales(request: Input<GetTicketCounterSalesRequest>)` | `TicketCounterSale[]` |
+| `getTimelineEventMeta(request: Input<GetTimelineEventMetaRequest>)` | `TimelineEventMetaValues[]` |
 | `getTimelineEvents(request: Input<GetTimelineEventsRequest>)` | `TimelineEvent[]` |
 | `getTodoList(id: number)` | `TodoList` |
 | `getTodoLists(request: Input<GetTodoListsRequest>)` | `TodoList[] \| undefined` |
@@ -241,6 +251,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `getVoucherSettings(request: Input<GetVoucherSettingsRequest>)` | `VoucherSettingsV1[]` |
 | `getWebhookConsumers(request: Input<GetWebhookConsumersRequest>)` | `WebhookConsumer[]` |
 | `getWordAliases(request: Input<GetWordAliasesRequest>)` | `WordAlias[]` |
+| `invoiceLater(request: Input<InvoiceLaterRequest>)` | `InvoiceLaterResponse` |
 | `issueVoucherExternalScanCodes(request: Input<IssueVoucherExternalScanCodesRequest>)` | `IssueVoucherExternalScanCodesResponse` |
 | `issueVouchers(request: Input<IssueVouchersRequest>)` | `IssueVouchersResponse` |
 | `linkGiftcardsToRelation(request: Input<LinkGiftcardsToRelationRequest>)` | `LinkGiftcardsToRelationResponse` |
@@ -278,6 +289,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `queueBranchOrder(order?: Input<Order>)` | `QueueBranchOrderResponse` |
 | `queueBranchOrderPayment(paymentRequest?: Input<QueueBranchOrderPaymentRequest>)` | `QueueBranchOrderPaymentResponse` |
 | `redeemVoucherIssuance(request: Input<RedeemVoucherIssuanceRequest>)` | `RedeemVoucherIssuanceResponse` |
+| `registerContextPresence(request: Input<RegisterContextPresenceRequest>)` | `ContextPresenceParticipant[]` |
 | `registerGiftcardPayment(request: Input<RegisterGiftcardPaymentRequest>)` | `RegisterGiftcardPaymentResponse` |
 | `registerGiftcardPaymentV2(request: Input<RegisterGiftcardPaymentV2Request>)` | `RegisterGiftcardPaymentV2Response` |
 | `registerTerminal(params: { terminal?: Input<Terminal>; forceRegistration?: boolean })` | `RegisterTerminalResponse` |
@@ -319,17 +331,20 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `saveArticleComponents(request: Input<SaveArticleComponentsRequest>)` | `SaveArticleComponentsResponse` |
 | `saveAuthorizationGroup(request: Input<SaveAuthorizationGroupRequest>)` | `SaveAuthorizationGroupResponse` |
 | `saveBpeBudgets(request: Input<SaveBpeBudgetsRequest>)` | `SaveBpeBudgetsResponse` |
+| `saveBranchInformation(request: Input<SaveBranchInformationRequest>)` | `SaveBranchInformationResponse` |
 | `saveButtonLayoutGroupDetails(request: Input<SaveButtonLayoutGroupDetailsRequest>)` | `SaveButtonLayoutGroupDetailsResponse` |
 | `saveCardImages(request: Input<SaveCardImagesRequest>)` | `SaveCardImagesResponse` |
 | `saveCashCount(request: Input<SaveCashCountRequest>)` | `SaveCashCountResponse` |
 | `saveCostCenters(request: Input<SaveCostCentersRequest>)` | `SaveCostCentersResponse` |
 | `saveCredentials(request: Input<SaveCredentialsRequest>)` | `SaveCredentialsResult` |
+| `saveDashboard(request: Input<SaveDashboardRequest>)` | `SaveDashboardResponse` |
 | `saveDayStockConfiguration(request: Input<SaveDayStockConfigurationRequest>)` | `SaveDayStockConfigurationResult` |
 | `saveGiftcards(request: Input<SaveGiftcardsRequest>)` | `SaveGiftcardsResponse` |
 | `saveInvoice(invoice: Input<Invoice>)` | `SaveInvoiceResponse` |
 | `saveOrder(order?: Input<Order>)` | `SaveOrderResponse` |
 | `saveOwnerLabels(request: Input<SaveOwnerLabelsRequest>)` | `SaveOwnerLabelsResponse` |
 | `savePreparationMethodGroup(request: Input<SavePreparationMethodGroupRequest>)` | `SavePreparationMethodGroupResponse` |
+| `savePrintLayoutAssignments(request: Input<SavePrintLayoutAssignmentsRequest>)` | `SavePrintLayoutAssignmentsResponseResult` |
 | `saveProposal(proposal: Input<Proposal>)` | `SaveProposalResponse` |
 | `savePurchaseBook(request: Input<PurchaseBook>)` | `SavePurchaseBookResponse` |
 | `savePurchaseDelivery(purchaseDelivery?: Input<PurchaseDelivery>)` | `SavePurchaseDeliveryResponse` |
@@ -342,6 +357,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `saveTableOrderV2(params: { terminal?: Input<Terminal>; request?: Input<SaveTableOrderRequest> })` | `SaveTableOrderResponse` |
 | `saveTodoList(request: Input<SaveTodoListRequest>)` | `Struct1 \| undefined` |
 | `saveTodoListV2(request: Input<SaveTodoListV2Request>)` | `SaveTodoListV2Response` |
+| `sendMail(request: Input<SendMailRequest>)` | `SendMailResponse` |
 | `sendMessage(request: Input<SendMessageRequest>)` | `boolean` |
 | `sendWebhook(request: Input<SendWebhookRequest>)` | `WebhookResp` |
 | `setArticleRecalled(request: Input<SetArticleRecalledRequest>)` | `SetArticleRecalledResponse` |
@@ -350,10 +366,12 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `setSubTableCount(params: { terminal?: Input<Terminal>; request?: Input<SetSubtableCountRequest> })` | `boolean` |
 | `setWorkplaceActiveActivity(request: Input<SetWorkplaceActiveActivityRequest>)` | `SetWorkplaceActiveActivityResult` |
 | `shipInterbranchOrder(request: Input<ShipInterbranchOrderRequest>)` | `ShipInterbranchOrderResponse` |
+| `startAutomaticDormantArticleCount(request: Input<StartAutomaticDormantArticleCountRequest>)` | `StartAutomaticDormantArticleCountResponse` |
 | `startExternalPayment(params: { terminal?: Input<Terminal>; request?: Input<StartExternalPaymentRequest> })` | `StartExternalPaymentResponse` |
 | `startExternalPaymentV2(request: Input<ExternalPaymentWebhookRequest>)` | `ExternalPaymentWebhookResponse` |
 | `stopSalesRepeatTemplates(request: Input<StopSalesRepeatTemplatesRequest>)` | `StopSalesRepeatTemplatesResponse` |
 | `storeSinglyEftTransaction(params: { terminal?: Input<TerminalId>; eftTransaction?: Input<EftTransactionDetails> })` | `StoreSinglyEftTransactionResponse` |
+| `unregisterContextPresence(request: Input<UnregisterContextPresenceRequest>)` | `UnregisterContextPresenceResult` |
 | `updateActivity(request: Input<UpdateActivityRequest>)` | `UpdateActivityResponse` |
 | `updateArticleCardLayout(request: Input<UpdateArticleCardLayoutRequest>)` | `UpdateArticleCardLayoutResponse` |
 | `updateArticleContractLines(request: Input<UpdateArticleContractLinesRequest>)` | `UpdateArticleContractLinesResponse` |
@@ -368,6 +386,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `updateBatch(request: Input<UpdateBatchRequest>)` | `UpdateBatchResponse` |
 | `updateConfiguration(request: Input<UpdateConfigurationRequest>)` | `UpdateConfigurationResult` |
 | `updateConfigurationValues(request: Input<UpdateConfigurationValuesRequest>)` | `UpdateConfigurationValuesResponse` |
+| `updateDashboardOrder(request: Input<UpdateDashboardOrderRequest>)` | `UpdateDashboardOrderResponse` |
 | `updateDeliveryMethod(request: Input<UpdateDeliveryMethodRequest>)` | `UpdateDeliveryMethodResponse` |
 | `updateEmployee(employee?: Input<Employee>)` | `UpdateEmployeeResponse` |
 | `updateEmployeeAuthorizationGroups(request: Input<UpdateEmployeeAuthorizationGroupsRequest>)` | `UpdateEmployeeAuthorizationGroupsResponse` |

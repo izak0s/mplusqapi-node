@@ -16,72 +16,119 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 22.x
+          node-version: 24.x
           cache: npm
       - run: npm ci --ignore-scripts
 
-      - name: Regenerate from latest public WSDL
+      - name: Download and regenerate from latest WSDL
         env:
           WSDL_SYNC_SUMMARY: ${{ runner.temp }}/wsdl-summary.json
         run: |
+          curl --fail --silent --show-error -L -o spec/mplusqapi.wsdl \
+            https://github.com/MplusKASSA/mplusqapi-php/releases/latest/download/mplusqapi.wsdl
           npm run generate
           npm run sync:readme
 
       - name: Detect changes
         id: diff
         run: |
-          if git diff --quiet -- src/generated README.md API.md; then
+          if git diff --quiet -- spec/mplusqapi.wsdl src/generated README.md API.md; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "WSDL unchanged — nothing to do."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git diff --stat -- src/generated README.md API.md
+            git diff --stat -- spec/mplusqapi.wsdl src/generated README.md API.md
           fi
 
-      - name: Validate regenerated code
-        if: steps.diff.outputs.changed == 'true'
-        run: npm run check
-
-      - name: Build PR body
+      - name: Validate and classify diff
         if: steps.diff.outputs.changed == 'true'
         id: prbody
         env:
           SUMMARY: ${{ runner.temp }}/wsdl-summary.json
         run: |
+          npm run check
+          git show HEAD:spec/mplusqapi.wsdl > /tmp/old.wsdl
+
+          # Refuse broken upstream releases that drop >10% of operations.
+          before_ops=$(grep -c '<operation ' /tmp/old.wsdl || true)
+          after_ops=$(grep -c '<operation ' spec/mplusqapi.wsdl || true)
+          if [ "$before_ops" -gt 0 ] && [ $((after_ops * 10)) -lt $((before_ops * 9)) ]; then
+            echo "::error::WSDL lost >10% of operations ($before_ops -> $after_ops) — aborting."
+            exit 1
+          fi
+
           skipped=$(jq -r '.skippedOperations | length' "$SUMMARY")
-          echo "skipped=$skipped" >> "$GITHUB_OUTPUT"
+          surface=$(npm run --silent diff:wsdl -- /tmp/old.wsdl spec/mplusqapi.wsdl --verdict)
+          changelog=$(npm run --silent diff:wsdl -- /tmp/old.wsdl spec/mplusqapi.wsdl --max-chars=60000)
+
+          needs_review=false
+          if [ "$surface" = "breaking" ] || [ "$skipped" -gt 0 ]; then needs_review=true; fi
+          echo "surface=$surface" >> "$GITHUB_OUTPUT"
+          echo "needs_review=$needs_review" >> "$GITHUB_OUTPUT"
+
+          {
+            echo 'summary<<SUMMARY_EOF'
+            echo "$changelog"
+            echo 'SUMMARY_EOF'
+          } >> "$GITHUB_OUTPUT"
+
           {
             echo 'body<<PR_BODY_EOF'
-            echo 'Nightly WSDL sync detected upstream changes and regenerated `src/generated/` (and refreshed the README counts).'
+            echo 'Nightly WSDL sync regenerated `src/generated/`, `README.md`, and `API.md`.'
             echo ''
             jq -r '"**Generated:** \(.counts.operations) operations · \(.counts.enums) enums · \(.counts.complexTypes) complex types"' "$SUMMARY"
             echo ''
+            case "$surface" in
+              unchanged) echo '✅ Public API surface unchanged.' ;;
+              additive)  echo '🟢 Public API changed **additively** — safe to auto-merge.' ;;
+              breaking)  echo '⚠️ **Breaking API change detected** — manual review required.' ;;
+            esac
             if [ "$skipped" -gt 0 ]; then
-              echo '> [!WARNING]'
-              echo "> **$skipped operation(s) could not be resolved and are MISSING from the generated client:**"
-              echo '>'
+              echo ''
+              echo "> [!WARNING]"
+              echo "> **$skipped operation(s) skipped** — inspect \`scripts/generate.ts\` before merging:"
               jq -r '.skippedOperations[] | "> - `\(.)`"' "$SUMMARY"
-              echo '>'
-              echo '> The generator skipped these because their output elements were unresolvable.'
-              echo '> Inspect `scripts/generate.ts` (e.g. inline-complexType response wrappers) before merging.'
-            else
-              echo '✅ All operations resolved cleanly — none skipped.'
             fi
+            echo ''
+            echo '## What changed'
+            echo ''
+            echo "$changelog"
+            echo ''
+            echo 'Merging triggers `auto-release.yml` (`minor` normally, **`major`** if breaking — add a `release:minor`, `release:patch`, or `release:skip` label before merging to override).'
             echo 'PR_BODY_EOF'
           } >> "$GITHUB_OUTPUT"
-          if [ "$skipped" -gt 0 ]; then
-            echo "::warning::WSDL sync skipped $skipped operation(s) — see PR body."
-          fi
 
       - name: Create or update PR
         if: steps.diff.outputs.changed == 'true'
+        id: cpr
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
+          token: ${{ secrets.RELEASE_TOKEN }}
           branch: auto/wsdl-update
           add-paths: |
+            spec/mplusqapi.wsdl
             src/generated
             README.md
             API.md
           commit-message: ':sparkles: Regenerate from upstream WSDL'
           title: 'Regenerate from upstream WSDL'
           body: ${{ steps.prbody.outputs.body }}
+          delete-branch: true
+
+      - name: Enable auto-merge for non-breaking changes
+        if: steps.diff.outputs.changed == 'true' && steps.prbody.outputs.needs_review == 'false' && steps.cpr.outputs.pull-request-number != ''
+        run: gh pr merge --auto --squash "${{ steps.cpr.outputs.pull-request-number }}"
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+
+      - name: Telegram notify
+        if: steps.diff.outputs.changed == 'true' && steps.cpr.outputs.pull-request-url != ''
+        uses: ./.github/actions/telegram
+        with:
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          chat-id: ${{ secrets.TELEGRAM_CHAT_ID }}
+          message: |
+            ${{ steps.prbody.outputs.needs_review == 'true' && '⚠️ MplusKASSA WSDL sync needs review' || '✅ MplusKASSA WSDL sync — auto-merging' }} (${{ steps.prbody.outputs.surface }})
+            ${{ steps.cpr.outputs.pull-request-url }}
+
+            ${{ steps.prbody.outputs.summary }}
