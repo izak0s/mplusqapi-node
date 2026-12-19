@@ -2321,6 +2321,19 @@ export class MplusKassaClient {
     );
   }
 
+  async getSearchRecords(request: T.Input<T.GetSearchRecordsRequest>, requestId?: string): Promise<T.RecordGroup[]> {
+    const bodyXml = S.serializeGetSearchRecordsBody(request);
+    return (await this.call(
+      'getSearchRecords',
+      'GetSearchRecordsResponse',
+      'GetSearchRecordsResponse',
+      bodyXml,
+      D.deserializeGetSearchRecordsResponse,
+      false,
+      requestId,
+    )).recordGroups;
+  }
+
   /** (deprecated) configuration heirarchy not clear, use getConfigurationTree and getConfigurationValues, updateConfigurationValues instead. */
   async getConfiguration(request: T.Input<T.GetConfigurationRequest>, requestId?: string): Promise<T.Configuration[]> {
     const bodyXml = S.serializeGetConfigurationBody(request);
@@ -2725,20 +2738,6 @@ export class MplusKassaClient {
     );
   }
 
-  /** use to add autorisations to the online tree. */
-  async updateOnlineAuthorizationTree(request: T.Input<T.UpdateOnlineAuthorizationTreeRequest>, requestId?: string): Promise<T.UpdateOnlineAuthorizationTreeResponse> {
-    const bodyXml = S.serializeUpdateOnlineAuthorizationTreeBody(request);
-    return this.call(
-      'updateOnlineAuthorizationTree',
-      'UpdateOnlineAuthorizationTreeResponse',
-      'UpdateOnlineAuthorizationTreeResponse',
-      bodyXml,
-      D.deserializeUpdateOnlineAuthorizationTreeResponse,
-      false,
-      requestId,
-    );
-  }
-
   /** use to get all owner labels. */
   async getOwnerLabels(request: T.Input<T.GetOwnerLabelsRequest>, requestId?: string): Promise<T.OwnerLabel[] | undefined> {
     const bodyXml = S.serializeGetOwnerLabelsBody(request);
@@ -3134,6 +3133,20 @@ export class MplusKassaClient {
       false,
       requestId,
     )).groupList;
+  }
+
+  /** use to add autorisations to the online tree. */
+  async updateOnlineAuthorizationTree(request: T.Input<T.UpdateOnlineAuthorizationTreeRequest>, requestId?: string): Promise<T.UpdateOnlineAuthorizationTreeResponse> {
+    const bodyXml = S.serializeUpdateOnlineAuthorizationTreeBody(request);
+    return this.call(
+      'updateOnlineAuthorizationTree',
+      'UpdateOnlineAuthorizationTreeResponse',
+      'UpdateOnlineAuthorizationTreeResponse',
+      bodyXml,
+      D.deserializeUpdateOnlineAuthorizationTreeResponse,
+      false,
+      requestId,
+    );
   }
 
   async getAuthorizationTree(request: T.Input<T.GetAuthorizationTreeRequest>, requestId?: string): Promise<T.GetAuthorizationTreeResponse> {
@@ -4714,9 +4727,9 @@ export class MplusKassaClient {
     )).invoiceList;
   }
 
-  async creditInvoiceV2(request: T.Input<T.CreditInvoiceV2Request>, requestId?: string): Promise<T.CreditInvoiceV2Result | undefined> {
+  async creditInvoiceV2(request: T.Input<T.CreditInvoiceV2Request>, requestId?: string): Promise<T.CreditInvoiceV2Response> {
     const bodyXml = S.serializeCreditInvoiceV2Body(request);
-    return (await this.call(
+    return this.call(
       'creditInvoiceV2',
       'CreditInvoiceV2Response',
       'CreditInvoiceV2Response',
@@ -4724,7 +4737,7 @@ export class MplusKassaClient {
       D.deserializeCreditInvoiceV2Response,
       false,
       requestId,
-    )).result;
+    );
   }
 
   async saveInvoice(invoice: T.Input<T.Invoice>, requestId?: string): Promise<T.SaveInvoiceResponse> {
@@ -4868,6 +4881,33 @@ export class MplusKassaClient {
       'InvoiceLaterResponse',
       bodyXml,
       D.deserializeInvoiceLaterResponse,
+      true,
+      requestId,
+    );
+  }
+
+  async getReceiptReturnInfo(request: T.Input<T.GetReceiptReturnInfoRequest>, requestId?: string): Promise<T.GetReceiptReturnInfoResponse> {
+    const bodyXml = S.serializeGetReceiptReturnInfoBody(request);
+    return this.call(
+      'getReceiptReturnInfo',
+      'GetReceiptReturnInfoResponse',
+      'GetReceiptReturnInfoResponse',
+      bodyXml,
+      D.deserializeGetReceiptReturnInfoResponse,
+      false,
+      requestId,
+    );
+  }
+
+  async processReceipt(request: T.Input<T.ProcessReceiptRequest>, requestId?: string): Promise<T.ProcessReceiptResponse> {
+    request = { idempotencyKey: randomUUID(), ...request };
+    const bodyXml = S.serializeProcessReceiptBody(request);
+    return this.call(
+      'processReceipt',
+      'ProcessReceiptResponse',
+      'ProcessReceiptResponse',
+      bodyXml,
+      D.deserializeProcessReceiptResponse,
       true,
       requestId,
     );
