@@ -11,6 +11,8 @@ A fully-typed TypeScript client for the [MplusKASSA](https://www.mpluskassa.nl) 
 
 ---
 
+📖 **[Full API reference](https://izak0s.github.io/mplusqapi-node/)** — every operation, enum, and interface, generated from the source.
+
 ## Features
 
 - **394 typed async methods** covering the full MplusKASSA API surface — see the [API reference](https://izak0s.github.io/mplusqapi-node/) or [API.md](API.md)
