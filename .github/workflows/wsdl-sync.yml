@@ -117,7 +117,9 @@ jobs:
 
       - name: Enable auto-merge for non-breaking changes
         if: steps.diff.outputs.changed == 'true' && steps.prbody.outputs.needs_review == 'false' && steps.cpr.outputs.pull-request-number != ''
-        run: gh pr merge --auto --squash "${{ steps.cpr.outputs.pull-request-number }}"
+        run: |
+          pr="${{ steps.cpr.outputs.pull-request-number }}"
+          gh pr merge --auto --squash "$pr" || gh pr merge --squash "$pr"
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
 
