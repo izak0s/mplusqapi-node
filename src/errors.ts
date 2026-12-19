@@ -42,12 +42,22 @@ export class MplusApiCommunicationError extends MplusApiError {
   readonly code?: string;
   /** HTTP status, when a response was received. */
   readonly httpStatus?: number;
+  /** Parsed `Retry-After` delay in ms, when returned by the server (e.g. on HTTP 429). */
+  readonly retryAfterMs?: number;
 
-  constructor(message: string, xmlRequest: string, xmlResponse: string, code?: string, httpStatus?: number) {
+  constructor(
+    message: string,
+    xmlRequest: string,
+    xmlResponse: string,
+    code?: string,
+    httpStatus?: number,
+    retryAfterMs?: number,
+  ) {
     super(message, xmlRequest, xmlResponse);
     this.name = 'MplusApiCommunicationError';
     this.code = code;
     this.httpStatus = httpStatus;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 

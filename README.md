@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/izak0s/mplusqapi-node/actions/workflows/ci.yml/badge.svg)](https://github.com/izak0s/mplusqapi-node/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/%40izak0s%2Fmplusqapi-node)](https://www.npmjs.com/package/@izak0s/mplusqapi-node)
+[![docs](https://img.shields.io/badge/docs-API%20reference-blue)](https://izak0s.github.io/mplusqapi-node/)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 A fully-typed TypeScript client for the [MplusKASSA](https://www.mpluskassa.nl) SOAP API (`urn:mplusqapi`), auto-generated from the official WSDL.
@@ -12,7 +13,8 @@ A fully-typed TypeScript client for the [MplusKASSA](https://www.mpluskassa.nl) 
 
 ## Features
 
-- **394 typed async methods** covering the full MplusKASSA API surface — see [API.md](API.md) for the complete method index
+- **394 typed async methods** covering the full MplusKASSA API surface — see the [API reference](https://izak0s.github.io/mplusqapi-node/) or [API.md](API.md)
+- **Sync-marker auto-pagination** — `iterateOrders()`, `iterateRelations()`, `iterateReceipts()`, etc. walk `syncMarker` / `syncMarkerLimit` pages automatically via `for await`
 - **Auto-generated** from the official WSDL URL — regenerate anytime the WSDL changes
 - **Fully typed** — 304 enum types and 1425 interfaces, all derived from the WSDL
 - **List flattening** — `*List` wrapper types (e.g. `OrderList`) are transparently unwrapped to plain arrays (`Order[]`)
@@ -107,6 +109,7 @@ const client = new MplusKassaClient({
 | `retryDelay` | `500` | Base retry delay in ms, doubled per attempt (exponential backoff with jitter) |
 | `timezone` | `'Europe/Amsterdam'` | IANA zone used to interpret/emit the API's wall-clock date structs (see [Dates](#dates)) |
 | `signal` | — | `AbortSignal` to cancel all in-flight requests from this client (e.g. on shutdown) |
+| `httpClient` | `node:https` | Optional custom `HttpClient` transport (useful for mocking in tests or custom proxies) |
 
 #### Execution context
 
@@ -130,7 +133,8 @@ const client = new MplusKassaClient({
 
 Retrying a mutation after an ambiguous network failure (e.g. a connection reset after the request was sent) could execute it twice — duplicate orders, double payments. The client guards against this:
 
-- **Idempotent operations** (requests carrying an `idempotencyKey`, e.g. `createOrderV3`, `payOrderV2`): the key is **auto-generated** (UUID) when you don't provide one, and any transport error is retried freely — the server deduplicates by key. Provide your own key to make retries safe across process restarts.
+- **Rate limits (`HTTP 429`)**: retried for any call, honoring the server's `Retry-After` header (seconds or HTTP-date) when present.
+- **Idempotent operations** (requests carrying an `idempotencyKey`, e.g. `createOrderV3`, `payOrderV2`): the key is **auto-generated** (UUID) when you don't provide one, and transport errors plus gateway errors (`502`/`503`/`504`) are retried — the server deduplicates by key. Provide your own key to make retries safe across process restarts.
 - **All other operations**: only errors where the request provably never reached the server are retried (`ECONNREFUSED`, `ENOTFOUND`, DNS failures, unreachable host/network). Timeouts, connection resets, and HTTP 5xx responses are **not** retried — inspect `MplusApiCommunicationError.code` / `.httpStatus` and decide yourself.
 
 All attempts of one call share the same `X-Request-Id` header.
@@ -256,15 +260,48 @@ await client.createOrderV3({
 
 ---
 
-## Request tracing
+## Sync-marker pagination
 
-Pass an optional `requestId` as the last argument to any method for correlation logging:
+Every `get*` operation that supports `syncMarker` / `syncMarkerLimit` has a matching `iterate*` async generator (`iterateOrders`, `iterateRelations`, `iterateReceipts`, `iterateProducts`, `iterateInvoices`, etc.). It handles paging automatically (`syncMarker` defaults to `0`; `syncMarkerLimit` is the records-per-page limit and defaults to `1000`, max `10_000`), advancing via `maxSyncMarker + 1`, stopping on a short/empty page, and throwing if the marker fails to advance:
 
 ```typescript
-const result = await client.getRelations({ syncMarker: 0 }, 'req-abc-123');
+// Full sync from the start (uses default syncMarker = 0, syncMarkerLimit = 1000)
+for await (const order of client.iterateOrders()) {
+  console.log(order.orderId, order.syncMarker);
+}
+
+// Incremental sync from your last saved marker (optionally override syncMarkerLimit)
+for await (const order of client.iterateOrders({ syncMarker: lastMarker + 1 })) {
+  await processOrder(order);
+}
 ```
 
-The ID is sent as the `X-Request-Id` header.
+---
+
+## Per-request options & escape hatch
+
+Every method accepts an optional trailing `MplusRequestOptions` object:
+
+```typescript
+// Per-request overrides (great when sharing one client across POS employees)
+await client.createOrderV3(
+  { order: { /* ... */ } },
+  {
+    requestId: 'req-abc-123',
+    timeout: 10,
+    signal: controller.signal,
+    context: { employeeNumber: 12, workplace: { branchNumber: 1, workplaceNumber: 4 } },
+  },
+);
+```
+
+> **Backwards compatibility:** Passing a bare `requestId` string as the last argument (`client.getRelations({ syncMarker: 0 }, 'req-abc-123')`) still works and emits a one-time `MPLUSQAPI_DEP0002` `DeprecationWarning` (scheduled for removal in v2.0.0).
+
+For raw SOAP XML access (e.g. undocumented operations or debugging), use `client.rawCall()`:
+
+```typescript
+const rawXml = await client.rawCall('getApiVersion', '<ns1:getApiVersion/>');
+```
 
 ---
 

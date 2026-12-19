@@ -30,6 +30,7 @@ const FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
       <xsd:complexType name="Thing">
         <xsd:sequence>
           <xsd:element name="thingId" type="xsd:long" />
+          <xsd:element name="syncMarker" type="xsd:long" minOccurs="0" />
           <xsd:element name="name" type="xsd:string" minOccurs="0" />
           <xsd:element name="price" type="xsd:decimal" minOccurs="0" />
           <xsd:element name="eft-data" type="xsd:string" minOccurs="0" />
@@ -62,6 +63,13 @@ const FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
         </xsd:sequence>
       </xsd:complexType>
 
+      <xsd:complexType name="GetThingsRequest">
+        <xsd:sequence>
+          <xsd:element name="syncMarker" type="xsd:long" minOccurs="0" />
+          <xsd:element name="syncMarkerLimit" type="xsd:int" minOccurs="0" />
+        </xsd:sequence>
+      </xsd:complexType>
+
       <xsd:complexType name="GetThingsResponse">
         <xsd:sequence>
           <xsd:element name="thingList" type="tns:ThingList" />
@@ -79,7 +87,9 @@ const FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
 
       <xsd:element name="getThings">
         <xsd:complexType>
-          <xsd:sequence />
+          <xsd:sequence>
+            <xsd:element name="request" type="tns:GetThingsRequest" />
+          </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
       <xsd:element name="GetThingsResponse" type="tns:GetThingsResponse" />
@@ -191,8 +201,18 @@ test('multiple params become an object parameter', () => {
   assert.ok(out.client.includes('async moveThing(params: { thingId?: number; targetBranch?: number }'));
 });
 
-test('single list-wrapper responses unwrap to a plain array return type', () => {
-  assert.ok(out.client.includes('async getThings(requestId?: string): Promise<T.Thing[]>'));
+test('single list-wrapper responses unwrap to a plain array return type and emit iterate*', () => {
+  assert.ok(
+    out.client.includes(
+      'async getThings(request: T.Input<T.GetThingsRequest>, options?: string | MplusRequestOptions): Promise<T.Thing[]>',
+    ),
+  );
+  assert.ok(
+    out.client.includes(
+      'iterateThings(request: T.Input<T.GetThingsRequest> = {}, options?: string | MplusRequestOptions): AsyncGenerator<T.Thing, void, undefined>',
+    ),
+  );
+  assert.ok(out.client.includes('async rawCall('));
 });
 
 test('required complex fields on response types become optional', () => {
@@ -224,7 +244,7 @@ test('operations with unresolvable output elements are reported, not silently dr
 test('inline-complexType response wrappers resolve via a synthesized output type', () => {
   assert.ok(!out.skippedOperations.includes('pingThing'), 'pingThing must not be skipped');
   // single boolean field unwraps to a plain boolean return
-  assert.ok(out.client.includes('async pingThing(thingId: number, requestId?: string): Promise<boolean>'));
+  assert.ok(out.client.includes('async pingThing(thingId: number, options?: string | MplusRequestOptions): Promise<boolean>'));
   // a named output type + matching deserializer were synthesized from the inline fields
   assert.ok(out.types.includes('export interface pingThingResponse'));
   assert.ok(out.deserializer.includes('export function deserializepingThingResponse('));

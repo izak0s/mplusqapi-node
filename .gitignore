@@ -3,6 +3,7 @@ wsdl.xml
 /tmp
 /out-tsc
 /dist
+/docs
 
 /node_modules
 npm-debug.log*

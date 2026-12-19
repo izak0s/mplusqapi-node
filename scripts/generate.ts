@@ -902,7 +902,8 @@ function generateClient(
   const lines: string[] = [
     HEADER,
     `import { randomUUID } from 'node:crypto';`,
-    `import { SoapTransport, TransportOptions } from '../transport';`,
+    `import { paginateBySyncMarker } from '../pagination';`,
+    `import { MplusRequestOptions, SoapTransport, TransportOptions } from '../transport';`,
     `import { buildEnvelope, parseEnvelopeBody } from '../soap';`,
     `import {`,
     `  MplusApiDeserializationError,`,
@@ -924,6 +925,17 @@ function generateClient(
     `    this.transport = new SoapTransport(options);`,
     `  }`,
     '',
+    `  /** Escape hatch: send a raw SOAP body XML for an operation and return the raw XML response. */`,
+    `  async rawCall(`,
+    `    operationName: string,`,
+    `    bodyXml: string,`,
+    `    options?: string | MplusRequestOptions,`,
+    `    idempotent = false,`,
+    `  ): Promise<string> {`,
+    `    const xmlRequest = buildEnvelope(operationName, bodyXml);`,
+    `    return this.transport.send(operationName, xmlRequest, options, idempotent);`,
+    `  }`,
+    '',
     `  private async call<R>(`,
     `    operationName: string,`,
     `    responseElementName: string,`,
@@ -931,7 +943,7 @@ function generateClient(
     `    bodyXml: string,`,
     `    deserialize: (obj: Record<string, unknown>) => R,`,
     `    idempotent: boolean,`,
-    `    requestId?: string,`,
+    `    options?: string | MplusRequestOptions,`,
     `  ): Promise<R> {`,
     `    let xmlRequest = '';`,
     `    try {`,
@@ -940,7 +952,7 @@ function generateClient(
     `      throw new MplusApiSerializationError(\`Failed to serialize \${operationName}: \${err}\`);`,
     `    }`,
     '',
-    `    const xmlResponse = await this.transport.send(operationName, xmlRequest, requestId, idempotent);`,
+    `    const xmlResponse = await this.transport.send(operationName, xmlRequest, options, idempotent);`,
     '',
     `    const parsed = parseEnvelopeBody(xmlResponse);`,
     `    if ('fault' in parsed) {`,
@@ -996,7 +1008,7 @@ function emitClientMethod(
   const responseEl = outputElement.name;
 
   const { paramStr, bodyCallStr } = buildMethodParams(inputElement, enumNames, listWrapperMap, primitiveWrapperMap);
-  const allParams = paramStr ? `${paramStr}, requestId?: string` : `requestId?: string`;
+  const allParams = paramStr ? `${paramStr}, options?: string | MplusRequestOptions` : `options?: string | MplusRequestOptions`;
 
   // Requests extending IdempotentReq are safe to retry once they carry a key.
   // Auto-generate one when the caller didn't, and tell the transport the call
@@ -1011,6 +1023,7 @@ function emitClientMethod(
   // Determine if response type has a single field that can be unwrapped
   let returnType = `T.${outputTsType}`;
   let singleFieldName: string | undefined;
+  let unwrappedArrayItemType: string | undefined;
 
   const outputCt = complexTypeMap.get(outputTsType);
   if (outputCt && outputCt.fields.length === 1) {
@@ -1022,9 +1035,15 @@ function emitClientMethod(
       const resolvedTsType = primitiveInnerW ? primitiveInnerW.tsType : innerW.tsType;
       const innerBase = resolvedTsType === 'Date' ? 'Date' : isPrimitive(resolvedTsType) ? resolvedTsType : `T.${resolvedTsType}`;
       returnType = `${innerBase}[]`;
+      if (!primitiveInnerW && !isPrimitive(resolvedTsType) && resolvedTsType !== 'Date') {
+        unwrappedArrayItemType = resolvedTsType;
+      }
     } else if (rf.array) {
       const base = rf.tsType === 'Date' ? 'Date' : isPrimitive(rf.tsType) ? rf.tsType : `T.${rf.tsType}`;
       returnType = rf.optional ? `${base}[] | undefined` : `${base}[]`;
+      if (!rf.optional && !isPrimitive(rf.tsType) && rf.tsType !== 'Date') {
+        unwrappedArrayItemType = rf.tsType;
+      }
     } else {
       const base = rf.tsType === 'Date' ? 'Date' : isPrimitive(rf.tsType) ? rf.tsType : `T.${rf.tsType}`;
       returnType = rf.optional ? `${base} | undefined` : base;
@@ -1045,7 +1064,7 @@ function emitClientMethod(
     lines.push(`      bodyXml,`);
     lines.push(`      D.deserialize${outputTsType},`);
     lines.push(`      ${idempotent},`);
-    lines.push(`      requestId,`);
+    lines.push(`      options,`);
     lines.push(`    )).${singleFieldName};`);
   } else {
     lines.push(`    return this.call(`);
@@ -1055,10 +1074,33 @@ function emitClientMethod(
     lines.push(`      bodyXml,`);
     lines.push(`      D.deserialize${outputTsType},`);
     lines.push(`      ${idempotent},`);
-    lines.push(`      requestId,`);
+    lines.push(`      options,`);
     lines.push(`    );`);
   }
   lines.push(`  }`, '');
+
+  // Auto-pagination helper for get* operations using syncMarker + syncMarkerLimit
+  // whose items carry a syncMarker field.
+  const canIterate =
+    name.startsWith('get') &&
+    requestCt?.fields.some((f) => f.name === 'syncMarker') &&
+    requestCt.fields.some((f) => f.name === 'syncMarkerLimit') &&
+    unwrappedArrayItemType !== undefined &&
+    (complexTypeMap.get(unwrappedArrayItemType)?.fields.some((f) => f.name === 'syncMarker') ?? false);
+
+  if (canIterate && requestCt && unwrappedArrayItemType) {
+    const iterateName = name.replace(/^get/, 'iterate');
+    lines.push(`  /** Auto-paginates {@link ${name}} using \`syncMarker\` / \`syncMarkerLimit\`. */`);
+    lines.push(
+      `  ${iterateName}(request: T.Input<T.${requestCt.name}> = {}, options?: string | MplusRequestOptions): AsyncGenerator<T.${unwrappedArrayItemType}, void, undefined> {`,
+    );
+    lines.push(`    return paginateBySyncMarker(`);
+    lines.push(`      (syncMarker, syncMarkerLimit) => this.${name}({ ...request, syncMarker, syncMarkerLimit }, options),`);
+    lines.push(`      request.syncMarker ?? 0,`);
+    lines.push(`      request.syncMarkerLimit ?? 1000,`);
+    lines.push(`    );`);
+    lines.push(`  }`, '');
+  }
 
   return lines;
 }

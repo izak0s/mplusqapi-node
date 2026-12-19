@@ -5,17 +5,20 @@ import { type HttpClient, type HttpRequest, type HttpResponse, SoapTransport } f
 
 // SoapTransport takes an injectable HttpClient; stub it so tests never touch a socket.
 let postCalls = 0;
+let postRequests: HttpRequest[] = [];
 let postHeaders: Array<Record<string, string>> = [];
 let httpImpl: (req: HttpRequest) => Promise<HttpResponse>;
 
 const httpStub: HttpClient = (req) => {
   postCalls++;
+  postRequests.push(req);
   postHeaders.push(req.headers);
   return httpImpl(req);
 };
 
 beforeEach(() => {
   postCalls = 0;
+  postRequests = [];
   postHeaders = [];
 });
 
@@ -175,4 +178,75 @@ test('recovers when a retry succeeds', async () => {
   const result = await makeTransport().send('getOrders', '<xml/>');
   assert.equal(result, '<recovered/>');
   assert.equal(postCalls, 2);
+});
+
+test('per-request options override requestId, timeout, context, and signal', async () => {
+  httpImpl = async () => ({ status: 200, body: '<ok/>' });
+  const transport = new SoapTransport({
+    endpoint: 'https://test.invalid/',
+    auth: { ident: 'ident', secret: 'secret' },
+    context: { employeeNumber: 1, workplace: { branchNumber: 1, workplaceNumber: 1 } },
+    timeout: 30,
+    httpClient: httpStub,
+  });
+
+  const controller = new AbortController();
+  await transport.send('getOrders', '<xml/>', {
+    requestId: 'custom-req-1',
+    timeout: 5,
+    signal: controller.signal,
+    context: { employeeNumber: 42, workplace: { branchNumber: 2, workplaceNumber: 9 } },
+  });
+
+  assert.equal(postHeaders[0]['X-Request-Id'], 'custom-req-1');
+  assert.equal(postHeaders[0]['Mplus-Employee'], '42');
+  assert.equal(postHeaders[0]['Mplus-Workplace'], '2.9');
+  assert.equal(postRequests[0].timeoutMs, 5000);
+  assert.equal(postRequests[0].signal, controller.signal);
+});
+
+test('HTTP 429 is retried even on non-idempotent calls and honors Retry-After', async () => {
+  let n = 0;
+  httpImpl = async () => {
+    if (++n === 1) return { status: 429, body: 'Too Many Requests', headers: { 'Retry-After': '0' } };
+    return { status: 200, body: '<ok/>' };
+  };
+  const result = await makeTransport().send('createOrder', '<xml/>');
+  assert.equal(result, '<ok/>');
+  assert.equal(postCalls, 2);
+});
+
+test('HTTP 502/503/504 are retried on idempotent calls, but 401 is not', async () => {
+  let n = 0;
+  httpImpl = async () => {
+    if (++n < 3) return { status: 503, body: 'Service Unavailable' };
+    return { status: 200, body: '<ok/>' };
+  };
+  const result = await makeTransport().send('createOrderV3', '<xml/>', undefined, true);
+  assert.equal(result, '<ok/>');
+  assert.equal(postCalls, 3);
+
+  postCalls = 0;
+  httpImpl = async () => ({ status: 401, body: 'Unauthorized' });
+  await assert.rejects(makeTransport().send('createOrderV3', '<xml/>', undefined, true), MplusApiCommunicationError);
+  assert.equal(postCalls, 1, '4xx auth errors must never be retried even when idempotent');
+});
+
+test('deprecated string requestId still works and emits MPLUSQAPI_DEP0002 once', async () => {
+  httpImpl = async () => ({ status: 200, body: '<ok/>' });
+  const original = process.emitWarning;
+  const warnings: unknown[][] = [];
+  process.emitWarning = ((...args: unknown[]) => {
+    warnings.push(args);
+  }) as typeof process.emitWarning;
+  try {
+    await makeTransport().send('getOrders', '<xml/>', 'legacy-req-1');
+    await makeTransport().send('getOrders', '<xml/>', 'legacy-req-2');
+    assert.equal(postHeaders[0]['X-Request-Id'], 'legacy-req-1');
+    assert.equal(postHeaders[1]['X-Request-Id'], 'legacy-req-2');
+    assert.equal(warnings.length, 1);
+    assert.deepEqual(warnings[0][1], { type: 'DeprecationWarning', code: 'MPLUSQAPI_DEP0002' });
+  } finally {
+    process.emitWarning = original;
+  }
 });

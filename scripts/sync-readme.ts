@@ -18,7 +18,7 @@ function countMatches(file: string, re: RegExp): number {
   return (text.match(re) ?? []).length;
 }
 
-const methods = countMatches('client.ts', /^ {2}async /gm);
+const methods = countMatches('client.ts', /^ {2}async (?!rawCall\b)/gm);
 const enums = countMatches('types.ts', /^export type \w+ =/gm);
 const interfaces = countMatches('types.ts', /^export interface /gm);
 
@@ -40,7 +40,7 @@ if (readme === before) {
 // --- API.md: full method index ---
 
 const clientSource = fs.readFileSync(path.join(generatedDir, 'client.ts'), 'utf8');
-const signatures = [...clientSource.matchAll(/^ {2}async (\w+)\((.*)\): (Promise<.*>) \{$/gm)]
+const signatures = [...clientSource.matchAll(/^ {2}async ((?!rawCall\b)\w+)\((.*)\): (Promise<.*>) \{$/gm)]
   .map(([, name, params, ret]) => ({ name, params: params.replace(/\bT\./g, ''), ret: ret.replace(/\bT\./g, '') }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -50,7 +50,7 @@ All ${signatures.length} SOAP operations of the MplusKASSA API (\`urn:mplusqapi\
 [\`@izak0s/mplusqapi-node\`](https://www.npmjs.com/package/@izak0s/mplusqapi-node) as typed async
 methods on \`MplusKassaClient\`. See the [README](README.md) for installation and usage.
 
-Every method also accepts an optional trailing \`requestId?: string\` for debug tracing.
+Every method also accepts an optional trailing \`options?: string | MplusRequestOptions\` (a \`requestId\` string, or \`{ requestId, signal, timeout, context }\`).
 \`Input<T>\` relaxes a response type for use as request input (e.g. \`Date\` fields, plain arrays).
 
 > Auto-generated from \`src/generated/client.ts\` by \`npm run sync:readme\` — do not edit manually.
@@ -60,7 +60,9 @@ Every method also accepts an optional trailing \`requestId?: string\` for debug 
 ${signatures
   .map(({ name, params, ret }) => {
     const cell = (s: string) => `\`${s}\``.replace(/\|/g, '\\|');
-    const paramList = params.replace(/, requestId\?: string$/, '').replace(/^requestId\?: string$/, '');
+    const paramList = params
+      .replace(/, options\?: string \| MplusRequestOptions$/, '')
+      .replace(/^options\?: string \| MplusRequestOptions$/, '');
     return `| ${cell(`${name}(${paramList})`)} | ${cell(ret.replace(/^Promise<(.*)>$/, '$1'))} |`;
   })
   .join('\n')}

@@ -5,6 +5,21 @@ import { parseEnvelopeBody } from './soap';
 
 /** Errors where the connection was never established — the request cannot have been processed. */
 const SAFE_RETRY_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
+/** Gateway HTTP statuses safe to retry on idempotent calls. */
+const RETRYABLE_HTTP_STATUSES = new Set([502, 503, 504]);
+const MAX_RETRY_AFTER_MS = 60_000;
+
+/** Per-request overrides accepted by every client method. */
+export interface MplusRequestOptions {
+  /** Correlation ID sent as `X-Request-Id`. Auto-generated when omitted. */
+  requestId?: string;
+  /** Abort this individual request (including pending retry waits). */
+  signal?: AbortSignal;
+  /** Override the client's per-attempt timeout (in seconds) for this request. */
+  timeout?: number;
+  /** Override client-level `Mplus-Employee` / `Mplus-Workplace` headers for this request. */
+  context?: ContextOptions;
+}
 
 /** Authentication configuration for the MplusKASSA API. Defaults to `type: 'header'` (API v43.1.1+). */
 export type AuthOptions =
@@ -70,9 +85,33 @@ export type TransportOptions = ConnectionOptions & {
   timezone?: string;
   /** Abort all in-flight requests from this client (e.g. on shutdown). */
   signal?: AbortSignal;
+  /** Custom HTTP transport (e.g. for testing or proxying). Defaults to built-in `node:https`. */
+  httpClient?: HttpClient;
 };
 
+function contextHeaders(context?: ContextOptions): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (context?.employeeNumber !== undefined) {
+    headers['Mplus-Employee'] = String(context.employeeNumber);
+  }
+  if (context?.workplace) {
+    headers['Mplus-Workplace'] = `${context.workplace.branchNumber}.${context.workplace.workplaceNumber}`;
+  }
+  return headers;
+}
+
+function parseRetryAfterMs(headers?: HttpResponse['headers']): number | undefined {
+  const raw = headers && Object.entries(headers).find(([k]) => k.toLowerCase() === 'retry-after')?.[1];
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (!value) return undefined;
+
+  const seconds = Number(value);
+  const delayMs = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now();
+  return Number.isNaN(delayMs) ? undefined : Math.min(Math.max(0, delayMs), MAX_RETRY_AFTER_MS);
+}
+
 let legacyWarningEmitted = false;
+let legacyRequestIdWarningEmitted = false;
 
 /** Resolves connection, auth, and context options into a target URL and base headers. */
 export function resolveConnection(options: TransportOptions): { url: string; headers: Record<string, string> } {
@@ -97,12 +136,7 @@ export function resolveConnection(options: TransportOptions): { url: string; hea
     throw new Error(`Unknown auth type: ${String(authType)}`);
   }
 
-  if (options.context?.employeeNumber !== undefined) {
-    headers['Mplus-Employee'] = String(options.context.employeeNumber);
-  }
-  if (options.context?.workplace) {
-    headers['Mplus-Workplace'] = `${options.context.workplace.branchNumber}.${options.context.workplace.workplaceNumber}`;
-  }
+  Object.assign(headers, contextHeaders(options.context));
 
   if (isLegacy && !legacyWarningEmitted) {
     legacyWarningEmitted = true;
@@ -119,6 +153,7 @@ export function resolveConnection(options: TransportOptions): { url: string; hea
 export interface HttpResponse {
   status: number;
   body: string;
+  headers?: Record<string, string | string[] | undefined>;
 }
 
 export interface HttpRequest {
@@ -132,7 +167,7 @@ export interface HttpRequest {
 /**
  * Performs one HTTP POST. Resolves for any completed response (including 4xx/5xx);
  * rejects only on transport failure, with `code` set (e.g. 'ECONNREFUSED').
- * Injectable so tests can run without sockets; defaults to {@link nodeHttpsClient}.
+ * Injectable so tests can run without sockets; defaults to built-in `node:https`.
  */
 export type HttpClient = (req: HttpRequest) => Promise<HttpResponse>;
 
@@ -193,7 +228,7 @@ const nodeHttpsClient: HttpClient = (req) =>
         });
         res.on('end', () => {
           cleanup();
-          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') });
+          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8'), headers: res.headers });
         });
       },
     );
@@ -230,7 +265,7 @@ export class SoapTransport {
   private readonly signal?: AbortSignal;
   private readonly httpClient: HttpClient;
 
-  constructor(options: TransportOptions, httpClient: HttpClient = nodeHttpsClient) {
+  constructor(options: TransportOptions, httpClient?: HttpClient) {
     const { url, headers } = resolveConnection(options);
     if (options.timezone !== undefined) {
       setTimeZone(options.timezone);
@@ -245,32 +280,60 @@ export class SoapTransport {
     this.maxRetries = options.maxRetries ?? 3;
     this.retryDelay = options.retryDelay ?? 500;
     this.signal = options.signal;
-    this.httpClient = httpClient;
+    this.httpClient = httpClient ?? options.httpClient ?? nodeHttpsClient;
   }
 
-  async send(operationName: string, xmlRequest: string, requestId?: string, idempotent = false): Promise<string> {
+  async send(
+    operationName: string,
+    xmlRequest: string,
+    options?: string | MplusRequestOptions,
+    idempotent = false,
+  ): Promise<string> {
+    let opts: MplusRequestOptions;
+    if (typeof options === 'string') {
+      if (!legacyRequestIdWarningEmitted) {
+        legacyRequestIdWarningEmitted = true;
+        process.emitWarning(
+          'Passing `requestId` as a string argument is deprecated. Pass `{ requestId }` in the options object instead.',
+          { type: 'DeprecationWarning', code: 'MPLUSQAPI_DEP0002' },
+        );
+      }
+      opts = { requestId: options };
+    } else {
+      opts = options ?? {};
+    }
+    const signal = this.signal && opts.signal ? AbortSignal.any([this.signal, opts.signal]) : (opts.signal ?? this.signal);
+    const timeoutMs = opts.timeout !== undefined ? opts.timeout * 1000 : this.timeoutMs;
+    const extraHeaders = contextHeaders(opts.context);
+
     // One ID across all retry attempts so a single logical call traces as one
     // entry if the server logs the header. Correlation only — dedup of retried
     // mutations is handled by idempotencyKey, not this header.
-    const rid = requestId ?? `mpac_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const rid = opts.requestId ?? `mpac_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     let lastError: unknown;
+    let nextDelayMs: number | undefined;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       if (attempt > 0) {
-        // Full jitter on exponential backoff to avoid synchronized retries.
+        // Honor Retry-After when present; otherwise full jitter on exponential backoff.
         const backoff = this.retryDelay * 2 ** (attempt - 1);
+        const waitMs = nextDelayMs ?? backoff * (0.5 + Math.random() * 0.5);
+        nextDelayMs = undefined;
         try {
-          await sleep(backoff * (0.5 + Math.random() * 0.5), this.signal);
+          await sleep(waitMs, signal);
         } catch (err) {
           const e = err as NodeJS.ErrnoException;
           throw new MplusApiCommunicationError(e.message, xmlRequest, '', e.code);
         }
       }
       try {
-        return await this.sendOnce(operationName, xmlRequest, rid);
+        return await this.sendOnce(operationName, xmlRequest, rid, extraHeaders, timeoutMs, signal);
       } catch (err) {
         lastError = err;
-        if (!this.isRetryable(err, idempotent)) {
+        if (!this.isRetryable(err, idempotent, signal)) {
           throw err;
+        }
+        if (err instanceof MplusApiCommunicationError) {
+          nextDelayMs = err.retryAfterMs;
         }
       }
     }
@@ -278,30 +341,41 @@ export class SoapTransport {
   }
 
   /**
-   * Idempotent calls (request carries an idempotencyKey) may retry any
-   * communication error. For everything else, only retry when the request
-   * provably never reached the server — a timeout or reset after sending a
-   * non-idempotent mutation (e.g. createOrder) could otherwise duplicate it.
+   * HTTP 429 is retried for any call (request was not processed). Idempotent
+   * calls (carrying an idempotencyKey) also retry network errors and 502/503/504
+   * gateway responses. Non-idempotent mutations only retry errors where the
+   * connection was never established.
    */
-  private isRetryable(err: unknown, idempotent: boolean): boolean {
-    if (!(err instanceof MplusApiCommunicationError) || this.signal?.aborted) return false;
-    if (idempotent) return true;
+  private isRetryable(err: unknown, idempotent: boolean, signal?: AbortSignal): boolean {
+    if (!(err instanceof MplusApiCommunicationError) || signal?.aborted) return false;
+    if (err.httpStatus === 429) return true;
+    if (idempotent) {
+      return err.httpStatus === undefined || RETRYABLE_HTTP_STATUSES.has(err.httpStatus);
+    }
     return err.code !== undefined && SAFE_RETRY_CODES.has(err.code);
   }
 
-  private async sendOnce(operationName: string, xmlRequest: string, requestId: string): Promise<string> {
+  private async sendOnce(
+    operationName: string,
+    xmlRequest: string,
+    requestId: string,
+    extraHeaders: Record<string, string>,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<string> {
     let response: HttpResponse;
     try {
       response = await this.httpClient({
         url: this.url,
         headers: {
           ...this.baseHeaders,
+          ...extraHeaders,
           SOAPAction: operationName,
           'X-Request-Id': requestId,
         },
         body: xmlRequest,
-        timeoutMs: this.timeoutMs,
-        signal: this.signal,
+        timeoutMs,
+        signal,
       });
     } catch (err) {
       // Transport-level failure: no response was received.
@@ -340,6 +414,13 @@ export class SoapTransport {
       }
     }
 
-    throw new MplusApiCommunicationError(`HTTP ${response.status}`, xmlRequest, xmlResponse, undefined, response.status);
+    throw new MplusApiCommunicationError(
+      `HTTP ${response.status}`,
+      xmlRequest,
+      xmlResponse,
+      undefined,
+      response.status,
+      parseRetryAfterMs(response.headers),
+    );
   }
 }

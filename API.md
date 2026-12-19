@@ -4,7 +4,7 @@ All 394 SOAP operations of the MplusKASSA API (`urn:mplusqapi`), as exposed by
 [`@izak0s/mplusqapi-node`](https://www.npmjs.com/package/@izak0s/mplusqapi-node) as typed async
 methods on `MplusKassaClient`. See the [README](README.md) for installation and usage.
 
-Every method also accepts an optional trailing `requestId?: string` for debug tracing.
+Every method also accepts an optional trailing `options?: string | MplusRequestOptions` (a `requestId` string, or `{ requestId, signal, timeout, context }`).
 `Input<T>` relaxes a response type for use as request input (e.g. `Date` fields, plain arrays).
 
 > Auto-generated from `src/generated/client.ts` by `npm run sync:readme` — do not edit manually.

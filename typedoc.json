@@ -1,0 +1,21 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": ["src/index.ts"],
+  "out": "docs",
+  "readme": "README.md",
+  "name": "@izak0s/mplusqapi-node",
+  "includeVersion": true,
+  "excludeExternals": true,
+  "excludeInternal": true,
+  "githubPages": true,
+  "navigationLinks": {
+    "npm": "https://www.npmjs.com/package/@izak0s/mplusqapi-node",
+    "GitHub": "https://github.com/izak0s/mplusqapi-node"
+  },
+  "sort": ["source-order"],
+  "validation": {
+    "notExported": false,
+    "invalidLink": true,
+    "notDocumented": false
+  }
+}
