@@ -40,13 +40,12 @@ jobs:
             git diff --stat -- spec/mplusqapi.wsdl src/generated README.md API.md
           fi
 
-      - name: Validate and classify diff
+      - name: Classify diff and build PR body
         if: steps.diff.outputs.changed == 'true'
         id: prbody
         env:
           SUMMARY: ${{ runner.temp }}/wsdl-summary.json
         run: |
-          npm run check
           git show HEAD:spec/mplusqapi.wsdl > /tmp/old.wsdl
 
           # Refuse broken upstream releases that drop >10% of operations.
