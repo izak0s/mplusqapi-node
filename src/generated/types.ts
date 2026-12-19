@@ -76,6 +76,10 @@ export type PriceType = 'PRICE-TYPE-UNKNOWN' | 'PRICE-TYPE-ARTICLE' | 'PRICE-TYP
 
 export type LineKind = 'LINE-KIND-DEFAULT' | 'LINE-KIND-SUBTOTAL' | 'LINE-KIND-HEADER' | 'LINE-KIND-SECONDARY-HEADER';
 
+export type ReceiptType = 'RECEIPT-TYPE-RECEIPT' | 'RECEIPT-TYPE-CREDIT-RECEIPT' | 'RECEIPT-TYPE-CASH-INFLOW' | 'RECEIPT-TYPE-CASH-OUTFLOW' | 'RECEIPT-TYPE-PAYMENT-METHOD-TRANSFER';
+
+export type ReceiptState = 'RECEIPT-STATE-OUTSTANDING' | 'RECEIPT-STATE-PARTLY-PAID' | 'RECEIPT-STATE-PAID' | 'RECEIPT-STATE-HANDLED' | 'RECEIPT-STATE-OUTSTANDING-CREDIT';
+
 export type VoucherType = 'DEFAULT' | 'ENTREE' | 'EXTERNAL';
 
 export type VoucherRedeemPeriod = 'DAY' | 'WEEK' | 'MONTH' | 'YEAR';
@@ -167,10 +171,6 @@ export type DeliverOrderResult = 'DELIVER-ORDER-RESULT-OK' | 'DELIVER-ORDER-RESU
 export type DeliverOrderTurnoverType = 'DELIVER-ORDER-TURNOVER-TYPE-INVOICE' | 'DELIVER-ORDER-TURNOVER-TYPE-RECEIPT';
 
 export type DeliverOrderV2Result = 'DELIVER-ORDER-V2-RESULT-OK' | 'DELIVER-ORDER-V2-RESULT-ALREADY-DELIVERED' | 'DELIVER-ORDER-V2-RESULT-FAILED';
-
-export type ReceiptType = 'RECEIPT-TYPE-RECEIPT' | 'RECEIPT-TYPE-CREDIT-RECEIPT' | 'RECEIPT-TYPE-CASH-INFLOW' | 'RECEIPT-TYPE-CASH-OUTFLOW' | 'RECEIPT-TYPE-PAYMENT-METHOD-TRANSFER';
-
-export type ReceiptState = 'RECEIPT-STATE-OUTSTANDING' | 'RECEIPT-STATE-PARTLY-PAID' | 'RECEIPT-STATE-PAID' | 'RECEIPT-STATE-HANDLED' | 'RECEIPT-STATE-OUTSTANDING-CREDIT';
 
 export type GetReceiptResult = 'GET-RECEIPT-RESULT-OK' | 'GET-RECEIPT-RESULT-NOT-FOUND';
 
@@ -348,6 +348,8 @@ export type StartAutomaticDormantArticleCountResult = 'OK' | 'UNAUTHORIZED' | 'D
 
 export type MailConsolidationMode = 'NONE' | 'PACKING-SLIP' | 'ARTICLE' | 'ARTICLE-IGNORE-RETURNS' | 'TURNOVER-GROUP' | 'VAT-GROUP';
 
+export type RecordType = 'ARTICLE' | 'RELATION' | 'EMPLOYEE' | 'SETTING' | 'SALES-INVOICE' | 'SALES-ORDER' | 'PROPOSAL' | 'PACKING-SLIP' | 'RECEIPT' | 'PURCHASE-ORDER';
+
 export type LayoutRenderType = 'PDF' | 'PNG' | 'JPEG';
 
 export type EmailTemplateContentType = 'TEXT' | 'HTML';
@@ -405,8 +407,6 @@ export type UpdateAttachedArticleAlterationsGroupsResult = 'OK';
 
 export type UpdateArticleMenuResult = 'OK' | 'COULDNT-SAVE' | 'NOT-ALL-ARTICLE-SETTINGS-SAVED';
 
-export type UpdateOnlineAuthorizationTreeResult = 'OK' | 'AUTHORIZATION-REMOVED';
-
 export type SlaveApiType = 'NO-SLAVE-API' | 'BRANCH-SLAVE-API' | 'WORKPLACE-SLAVE-API';
 
 export type RegisterTerminalResult = 'REGISTER-TERMINAL-RESULT-OK' | 'REGISTER-TERMINAL-RESULT-REGISTERED' | 'REGISTER-TERMINAL-RESULT-UNKNOWN';
@@ -432,6 +432,10 @@ export type SaveCredentialsResult = 'SAVE-CREDENTIALS-RESULT-OK' | 'SAVE-CREDENT
 export type ChangeTablePropertyResult = 'CHANGE-TABLE-PROPERTY-RESULT-OK' | 'CHANGE-TABLE-PROPERTY-RESULT-FAILED';
 
 export type AuthorLevel = 'AUTHOR-LEVEL-NONE' | 'AUTHOR-LEVEL-BUDDY' | 'AUTHOR-LEVEL-FULL';
+
+export type SystemAuthorizationGroupKey = 'SUPERUSER' | 'MANAGER' | 'EMPLOYEE' | 'TEMPORARY-STAFF';
+
+export type UpdateOnlineAuthorizationTreeResult = 'OK' | 'AUTHORIZATION-REMOVED' | 'MISSING-SYSTEM-GROUP-KEY' | 'INVALID-SYSTEM-GROUP-KEY' | 'DUPLICATE-SYSTEM-GROUP-KEY' | 'UNKNOWN-AUTHORIZATION-ID' | 'DUPLICATE-AUTHORIZATION-ID';
 
 export type SaveAuthorizationGroupResult = 'SAVE-AUTHORIZATION-GROUP-RESULT-OK' | 'SAVE-AUTHORIZATION-GROUP-RESULT-FAILED';
 
@@ -590,6 +594,10 @@ export type ProcessPackingSlipResultCode = 'OK' | 'FAILED-SPECIFIED-PACKING-SLIP
 export type CancelPackingSlipResult = 'OK-CANCELLED' | 'OK-CANCEL-QUEUED' | 'OK-UNCANCELLED' | 'OK-UNCANCEL-QUEUED' | 'FAILED-SPECIFIED-PACKING-SLIP-NOT-FOUND' | 'FAILED-SPECIFIED-PACKING-SLIP-NOT-CANCELABLE' | 'FAILED-SPECIFIED-PACKING-SLIP-NOT-UNCANCELABLE' | 'FAILED-WORKPLACE-SLAVES-NOT-ALLOWED';
 
 export type InvoiceLaterResultCode = 'OK' | 'FAILED-ORDER-NOT-FOUND' | 'FAILED-ORDER-CHANGED' | 'FAILED-ORDER-BEING-PAID' | 'FAILED-NOTHING-TO-INVOICE' | 'FAILED-PREPAID-POS-ORDER' | 'FAILED-NOT-DELIVERABLE' | 'FAILED-NO-RELATION' | 'FAILED-UNAUTHORIZED-ORDER-AMOUNT-EXCEEDED' | 'FAILED-CREDIT-LIMIT-EXCEEDED' | 'FAILED-COST-PLACE-REQUIRED' | 'FAILED-SALES-QUEUE-NOT-SUPPORTED' | 'FAILED-QUEUE-NOT-ALLOWED' | 'FAILED-PROCESSOR';
+
+export type GetReceiptReturnInfoResultCode = 'OK' | 'FAILED-MASTER-UNAVAILABLE' | 'FAILED-RECEIPT-NOT-FOUND';
+
+export type ProcessReceiptResultCode = 'OK' | 'FAILED-NOTHING-TO-PROCESS' | 'FAILED-PAYMENT-INSUFFICIENT' | 'FAILED-MASTER-UNAVAILABLE' | 'FAILED-RETURN-RECEIPT-NOT-FOUND' | 'FAILED-NOTHING-TO-RETURN' | 'FAILED-RETURN-LINE-NOT-FOUND' | 'FAILED-RETURN-LINE-DUPLICATE' | 'FAILED-RETURN-QUANTITY-NOT-RETURNABLE' | 'FAILED-RETURN-GROUP-INCOMPLETE' | 'FAILED-RETURN-GIFTCARD-NOT-SUPPORTED' | 'FAILED-RETURN-CREDIT-REQUIRED' | 'FAILED-RETURN-REASON-REQUIRED' | 'FAILED-SALES-QUEUE-NOT-SUPPORTED' | 'FAILED-QUEUE-NOT-ALLOWED' | 'FAILED-PROCESSOR';
 
 export type WebhookAuthenticationType = 'WEBHOOK-AUTHENTICATION-TYPE-TOKEN' | 'WEBHOOK-AUTHENTICATION-TYPE-CLOUD-CREDENTIALS';
 
@@ -1305,31 +1313,6 @@ export interface OrderInput {
   vatCountryIso3?: string;
 }
 
-export interface OrderTypeList {
-  orderType?: OrderType[];
-}
-
-export interface Address {
-  addressId?: string;
-  /** at most 128 characters */
-  name?: string;
-  /** at most 128 characters */
-  contact?: string;
-  /** at most 128 characters */
-  address?: string;
-  /** at most 128 characters */
-  zipcode?: string;
-  /** at most 128 characters */
-  city?: string;
-  /** at most 128 characters */
-  country?: string;
-  /** at most 128 characters */
-  label?: string;
-  /** at most 128 characters */
-  companyName?: string;
-  supplierInformation?: string;
-}
-
 export interface YearNumber {
   year: number;
   number: number;
@@ -1343,6 +1326,13 @@ export interface YearNumberPart {
   year: number;
   number: number;
   part: number;
+}
+
+export interface WorkplaceYearNumber {
+  branchNumber: number;
+  workplaceNumber: number;
+  year: number;
+  number: number;
 }
 
 export interface WebhookExternalDiscount {
@@ -1483,6 +1473,8 @@ export interface Line {
   lineKind?: LineKind;
   /** process-readonly, the id of the sales order line this line is based on. */
   salesOrderLineId?: string;
+  /** readonly, the id of the line of the original receipt that this line returns. Only set on receipts. */
+  returnedLineId?: string;
 }
 
 export interface LineDataInput {
@@ -1526,6 +1518,113 @@ export interface LineInput {
   articleAlterationId?: number;
   /** If supplied, this kind describes the purpose of the line */
   lineKind?: LineKind;
+}
+
+export interface Answer {
+  questionId?: number;
+  questionText?: string;
+  answerText?: string;
+}
+
+export interface AnswerList {
+  answer?: Answer[];
+}
+
+export interface Receipt {
+  /** The internal UUID for this receipt. */
+  receiptId: string;
+  extReceiptId?: string;
+  orderIds: string[];
+  extOrderIds: string[];
+  /** The nicely formatted unique string for this transaction. */
+  transactionString?: string;
+  syncMarker?: number;
+  receiptNumber?: WorkplaceYearNumber;
+  receiptBarcode?: string;
+  /** The type of this receipt. RECEIPT_TYPE_RECEIPT = receipt; RECEIPT_TYPE_CREDIT_RECEIPT = credit of receipt; RECEIPT_TYPE_CASH_INFLOW = inflow of cash; RECEIPT_TYPE_CASH_OUTFLOW = outflow of cash */
+  receiptType: ReceiptType;
+  /** The employee that entered this receipt into the system. */
+  employeeNumber: number;
+  employeeName: string;
+  /** The time this receipt was entered into the system. */
+  entryTimestamp: Date;
+  /** The customer that paid for this receipt. */
+  relationNumber?: number;
+  relationName?: string;
+  relationCategoryId?: number;
+  relationBankAccountNumber?: string;
+  /** The financial date that this receipt was entered into the system. */
+  financialDate: Date;
+  /** The branch for which this receipt was entered into the system. This is the branch on which the turnover and stock changes are registered. */
+  financialBranchNumber: number;
+  financialExtBranchId?: string;
+  /** The workplace on which this receipt was entered into the system. */
+  workplaceNumber: number;
+  /** The branch on which this receipt was entered into the system. Can in theory be different from the financialBranchNumber. */
+  entryBranchNumber?: number;
+  entryExtBranchId?: string;
+  /** A textual reference for the receipt. */
+  reference?: string;
+  activityId?: string;
+  /** The total amount including VAT. */
+  totalInclAmount: number;
+  /** The total amount excluding VAT. */
+  totalExclAmount: number;
+  /** The VAT method used for this receipt. */
+  vatMethod: VatMethod;
+  /** The VAT codes used on this receipt, including their individual amounts. Use these VAT amounts in your financial reporting, do not calculate it yourself. */
+  vatGroupList: VatGroup[];
+  /** Internal counter that updates everytime the order is changed. */
+  changeCounter?: number;
+  /** Internal counter that updates when the order is changed in important ways. */
+  versionNumber?: number;
+  /** The total amount that has been paid on this receipt. */
+  paidAmount: number;
+  /** The current state of the receipt. */
+  state: ReceiptState;
+  /** The lines for this receipt. */
+  lineList: Line[];
+  /** The payments registered for this receipt. */
+  paymentList: Payment[];
+  answerList: Answer[];
+  vatChange?: VatChange;
+  numberOfGuests?: number;
+  /** The id of the receipt which this receipt is a credit receipt of. */
+  creditedReceiptId?: string;
+  tableNumber?: number;
+  tableSubNumber?: number;
+  salesCategoryNumber?: number;
+  salesCategoryDescription?: string;
+  branchGroupNumber?: number;
+  ownerId?: string;
+  timelineEvents: TimelineEvent[];
+  /** The id of the original receipt of which this receipt returns lines. */
+  returnedReceiptId?: string;
+}
+
+export interface OrderTypeList {
+  orderType?: OrderType[];
+}
+
+export interface Address {
+  addressId?: string;
+  /** at most 128 characters */
+  name?: string;
+  /** at most 128 characters */
+  contact?: string;
+  /** at most 128 characters */
+  address?: string;
+  /** at most 128 characters */
+  zipcode?: string;
+  /** at most 128 characters */
+  city?: string;
+  /** at most 128 characters */
+  country?: string;
+  /** at most 128 characters */
+  label?: string;
+  /** at most 128 characters */
+  companyName?: string;
+  supplierInformation?: string;
 }
 
 export interface Text {
@@ -1711,16 +1810,6 @@ export interface VoucherIssuanceRedeemableList {
   voucherIssuanceRedeemable?: VoucherIssuanceRedeemable[];
 }
 
-export interface Answer {
-  questionId?: number;
-  questionText?: string;
-  answerText?: string;
-}
-
-export interface AnswerList {
-  answer?: Answer[];
-}
-
 export interface TransactionNumber {
   /** Read-only display string for the transaction number. */
   displayString?: string;
@@ -1856,13 +1945,6 @@ export interface YearNumberVersion {
   year: number;
   number: number;
   version: number;
-}
-
-export interface WorkplaceYearNumber {
-  branchNumber: number;
-  workplaceNumber: number;
-  year: number;
-  number: number;
 }
 
 export interface NumberSet {
@@ -2755,76 +2837,6 @@ export interface OrderCategory {
   orderCategoryDependencyNumbers?: number[];
   allowCancel: boolean;
   allowProcess: boolean;
-}
-
-export interface Receipt {
-  /** The internal UUID for this receipt. */
-  receiptId: string;
-  extReceiptId?: string;
-  orderIds: string[];
-  extOrderIds: string[];
-  /** The nicely formatted unique string for this transaction. */
-  transactionString?: string;
-  syncMarker?: number;
-  receiptNumber?: WorkplaceYearNumber;
-  receiptBarcode?: string;
-  /** The type of this receipt. RECEIPT_TYPE_RECEIPT = receipt; RECEIPT_TYPE_CREDIT_RECEIPT = credit of receipt; RECEIPT_TYPE_CASH_INFLOW = inflow of cash; RECEIPT_TYPE_CASH_OUTFLOW = outflow of cash */
-  receiptType: ReceiptType;
-  /** The employee that entered this receipt into the system. */
-  employeeNumber: number;
-  employeeName: string;
-  /** The time this receipt was entered into the system. */
-  entryTimestamp: Date;
-  /** The customer that paid for this receipt. */
-  relationNumber?: number;
-  relationName?: string;
-  relationCategoryId?: number;
-  relationBankAccountNumber?: string;
-  /** The financial date that this receipt was entered into the system. */
-  financialDate: Date;
-  /** The branch for which this receipt was entered into the system. This is the branch on which the turnover and stock changes are registered. */
-  financialBranchNumber: number;
-  financialExtBranchId?: string;
-  /** The workplace on which this receipt was entered into the system. */
-  workplaceNumber: number;
-  /** The branch on which this receipt was entered into the system. Can in theory be different from the financialBranchNumber. */
-  entryBranchNumber?: number;
-  entryExtBranchId?: string;
-  /** A textual reference for the receipt. */
-  reference?: string;
-  activityId?: string;
-  /** The total amount including VAT. */
-  totalInclAmount: number;
-  /** The total amount excluding VAT. */
-  totalExclAmount: number;
-  /** The VAT method used for this receipt. */
-  vatMethod: VatMethod;
-  /** The VAT codes used on this receipt, including their individual amounts. Use these VAT amounts in your financial reporting, do not calculate it yourself. */
-  vatGroupList: VatGroup[];
-  /** Internal counter that updates everytime the order is changed. */
-  changeCounter?: number;
-  /** Internal counter that updates when the order is changed in important ways. */
-  versionNumber?: number;
-  /** The total amount that has been paid on this receipt. */
-  paidAmount: number;
-  /** The current state of the receipt. */
-  state: ReceiptState;
-  /** The lines for this receipt. */
-  lineList: Line[];
-  /** The payments registered for this receipt. */
-  paymentList: Payment[];
-  answerList: Answer[];
-  vatChange?: VatChange;
-  numberOfGuests?: number;
-  /** The id of the receipt which this receipt is a credit receipt of. */
-  creditedReceiptId?: string;
-  tableNumber?: number;
-  tableSubNumber?: number;
-  salesCategoryNumber?: number;
-  salesCategoryDescription?: string;
-  branchGroupNumber?: number;
-  ownerId?: string;
-  timelineEvents: TimelineEvent[];
 }
 
 export interface ReceiptList {
@@ -5300,6 +5312,47 @@ export interface SendMailRequest {
   answers?: JobAnswer[];
 }
 
+export interface RecordTypeList {
+  recordType?: RecordType[];
+}
+
+export interface GetSearchRecordsRequest {
+  /** Words in any order, or the number of a card or document, such as 123 or 24.123. A receipt needs at least its year, such as 24.56. */
+  text?: string;
+  /** The maximum number of records per type, from 1 to 20. Defaults to 5. */
+  limit?: number;
+  /** Only searches these types. Leave empty to search all types. */
+  recordTypes?: RecordType[];
+}
+
+export interface DescriptionList {
+  description?: string[];
+}
+
+export interface Record {
+  /** Identifies the record within its type: the number for ARTICLE, RELATION and EMPLOYEE, the UUID for the sales documents, the year and number such as 2024.123 for PURCHASE_ORDER, and the path such as ini/section/field for SETTING. */
+  id: string;
+  /** The title to show, such as the name of an article or "Sales invoice F1-24.000123". */
+  title: string;
+  /** The details to show below the title, such as the article number or the date and relation of a document. More entries form a path, such as the groups of a SETTING, to show with a chevron between them. Left out when the record has no details. */
+  descriptions: string[];
+  /** The first image of an ARTICLE, RELATION or EMPLOYEE, when it has one. */
+  image?: SimpleImage;
+}
+
+export interface RecordList {
+  record?: Record[];
+}
+
+export interface RecordGroup {
+  type: RecordType;
+  records: Record[];
+}
+
+export interface RecordGroupList {
+  recordGroup?: RecordGroup[];
+}
+
 export interface getSalesPriceListResponse {
   salesPrice?: SalesPrice[];
 }
@@ -6097,6 +6150,10 @@ export interface SendMailResponse {
   jobFeedback?: JobFeedback;
 }
 
+export interface GetSearchRecordsResponse {
+  recordGroups: RecordGroup[];
+}
+
 export interface RequestDateFilter {
   fromFinancialDate: Date;
   throughFinancialDate: Date;
@@ -6791,14 +6848,6 @@ export interface UpdateArticleMenuRequest {
   articlesSettings?: SaveArticleMenuArticleSettings[];
 }
 
-export interface UpdateOnlineAuthorizationTreeRequest {
-  /** Required. For online provide the whole tree, its not allowed to remove items. */
-  authorizationList?: Authorization[];
-  onlineAuthorizationsVersion?: string;
-  /** Optional, allowed values "Online" or "KMS" defaults to "Online" */
-  id?: string;
-}
-
 export interface GetOwnerLabelsRequest {
   /** Button layouts, screen layouts and sales & promotions, receipts can still reference to an owner label, even though the owner label was marked as inactive. If you want to get the definition of those owner labels too, set this to false. You can always filter yourself later. */
   activeOnly?: boolean;
@@ -7211,6 +7260,23 @@ export interface AuthorizationGroupList {
   groups?: AuthorizationGroup[];
 }
 
+export interface SystemAuthorizationGroupDefaults {
+  systemGroupKey: SystemAuthorizationGroupKey;
+  authorizationsList: GroupAuthorizationV2[];
+}
+
+export interface SystemAuthorizationGroupDefaultsList {
+  groups?: SystemAuthorizationGroupDefaults[];
+}
+
+export interface UpdateOnlineAuthorizationTreeRequest {
+  authorizationList?: Authorization[];
+  onlineAuthorizationsVersion?: string;
+  /** Optional, allowed values "Online" or "KMS" defaults to "Online" */
+  id?: string;
+  defaults?: SystemAuthorizationGroupDefaults[];
+}
+
 export interface GetAuthorizationTreeRequest {
   branchNumber?: number;
 }
@@ -7523,11 +7589,6 @@ export interface UpdateArticleMenuResponse {
   errorMessage?: string;
 }
 
-export interface UpdateOnlineAuthorizationTreeResponse {
-  result: UpdateOnlineAuthorizationTreeResult;
-  errorMessage?: string;
-}
-
 export interface GetOwnerLabelsResponse {
   ownerLabels?: OwnerLabel[];
 }
@@ -7762,6 +7823,11 @@ export interface UpdateGroupAuthorizationsResponse {
 
 export interface GetAuthorizationGroupsResponse {
   groupList: AuthorizationGroup[];
+}
+
+export interface UpdateOnlineAuthorizationTreeResponse {
+  result: UpdateOnlineAuthorizationTreeResult;
+  errorMessage?: string;
 }
 
 export interface GetAuthorizationTreeResponse {
@@ -10398,6 +10464,72 @@ export interface InvoiceLaterRequest {
   costPlace?: string;
 }
 
+export interface ReceiptReturnInfoLine {
+  lineId: string;
+  /** How much of the line can still be returned. */
+  returnableQuantity: string;
+  /** Explains why `returnableQuantity` is lower than the quantity of the line. */
+  limitReason?: string;
+  /** Lines with the same group belong to the same sales & promotion or menu. They can only be returned together and completely. */
+  group?: string;
+  /** When false, the line can only be returned with its full `returnableQuantity`. */
+  partialReturnAllowed: boolean;
+}
+
+export interface ReceiptReturnInfoLineList {
+  line?: ReceiptReturnInfoLine[];
+}
+
+export interface GetReceiptReturnInfoRequest {
+  receiptId?: string;
+}
+
+export interface ReceiptInput {
+  employeeNumber: number;
+  relationNumber?: number;
+  /** Must be the same as `entryBranchNumber`. The receipt is always booked on the current financial date of the branch of the workplace. */
+  financialBranchNumber: number;
+  entryBranchNumber: number;
+  workplaceNumber?: number;
+  reference?: string;
+  vatMethod?: VatMethod;
+  vatChange?: VatChange;
+  /** The new sales lines of the receipt. The lines are processed like `processInvoice` does. May be empty with `returnOf` in the request. */
+  lineList: LineInput[];
+  orderCategoryNumber?: number;
+}
+
+export interface ReceiptReturnLineInput {
+  /** The line of the original receipt to return. */
+  lineId: string;
+  /** How much of the line to return, as a positive number. See `getReceiptReturnInfo` for what can be returned. */
+  quantity: string;
+}
+
+export interface ReceiptReturnLineInputList {
+  line?: ReceiptReturnLineInput[];
+}
+
+export interface ReceiptReturnInput {
+  /** The original receipt of which lines are returned. */
+  receiptId: string;
+  lineList: ReceiptReturnLineInput[];
+  /** Why the lines are returned. Required when the setting to ask for a return reason (`pos.algemeen.redenretour`) is enabled, but it may be empty. */
+  reason?: string;
+}
+
+export interface ProcessReceiptRequest {
+  /** Must be unique for every request that you only want to have executed once. If you want to recheck if a certain request came through, reuse the same idempotencyKey. */
+  idempotencyKey?: string;
+  receipt?: ReceiptInput;
+  /** Returns lines of an earlier receipt on this receipt. The lines are added to the receipt with a negative quantity and the price they were sold for. Combine it with `receipt.lineList` to exchange articles. Gift card lines can't be returned. */
+  returnOf?: ReceiptReturnInput;
+  /** The payments of the receipt, which must add up to at least the total of the receipt. Use negative amounts to pay back a negative total. A cash payment is added for the change. Ignored with `processorContext.dryRun`. */
+  paymentList?: Payment[];
+  /** With `dryRun` (the default), the receipt is only calculated and nothing is saved. */
+  processorContext?: SalesProcessorContext;
+}
+
 export interface GetSalesRepeatTemplatesResponse {
   salesRepeatTemplateList: SalesRepeatTemplate[];
 }
@@ -10629,6 +10761,7 @@ export interface GetInvoicesResponse {
 
 export interface CreditInvoiceV2Response {
   result?: CreditInvoiceV2Result;
+  message?: string;
 }
 
 export interface SaveInvoiceResponse {
@@ -10691,6 +10824,24 @@ export interface InvoiceLaterResponse {
   /** The created packing slip. For an order of a branch slave, this is the queued packing slip; the branch slave gives it its number. A queued packing slip is not printed. */
   packingSlip?: PackingSlip;
   /** Only set with `packingSlip` in the request. */
+  processorResult?: SalesProcessorResult;
+}
+
+export interface GetReceiptReturnInfoResponse {
+  resultCode: GetReceiptReturnInfoResultCode;
+  errorMessage?: string;
+  /** The article lines of the original receipt, in the same order. */
+  lineList: ReceiptReturnInfoLine[];
+}
+
+export interface ProcessReceiptResponse {
+  /** Shows you whether you have received the original response or a replay of the response. Either way, all other properties of this response will be the same. This is just for informational purposes. */
+  idempotencyResult: IdempotencyResult;
+  resultCode: ProcessReceiptResultCode;
+  /** Explains a failure. With `OK`, it is set when the receipt was saved but could not be printed. A retry with the same idempotency key doesn't return this warning again. */
+  errorMessage?: string;
+  /** The calculated or saved receipt. A saved receipt is printed when the setting `api.afdrukken.kassabon_printen` is enabled. */
+  receipt?: Receipt;
   processorResult?: SalesProcessorResult;
 }
 

@@ -1,6 +1,6 @@
 # MplusKASSA API — method index
 
-All 391 SOAP operations of the MplusKASSA API (`urn:mplusqapi`), as exposed by
+All 394 SOAP operations of the MplusKASSA API (`urn:mplusqapi`), as exposed by
 [`@izak0s/mplusqapi-node`](https://www.npmjs.com/package/@izak0s/mplusqapi-node) as typed async
 methods on `MplusKassaClient`. See the [README](README.md) for installation and usage.
 
@@ -51,7 +51,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `createSalesObjectsBySalesRepeatTemplate(request: Input<CreateSalesObjectsBySalesRepeatTemplateRequest>)` | `GeneratedSalesObject[]` |
 | `createTodoList(request: Input<CreateTodoListRequest>)` | `number` |
 | `creditInvoice(invoiceId: string)` | `CreditInvoiceResponse` |
-| `creditInvoiceV2(request: Input<CreditInvoiceV2Request>)` | `CreditInvoiceV2Result \| undefined` |
+| `creditInvoiceV2(request: Input<CreditInvoiceV2Request>)` | `CreditInvoiceV2Response` |
 | `deleteActivity(request: Input<DeleteActivityRequest>)` | `DeleteActivityResponse` |
 | `deleteArticleAlterationsGroup(request: Input<DeleteArticleAlterationsGroupRequest>)` | `DeleteArticleAlterationsGroupResult` |
 | `deleteArticleGroup(request: Input<DeleteArticleGroupRequest>)` | `DeleteArticleGroupResult` |
@@ -197,6 +197,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `getPurchaseOrdersV2(request: Input<GetPurchaseOrdersV2Request>)` | `PurchaseOrderV2[]` |
 | `getQueueBranchOrderPaymentStatus(queuedPaymentId: string)` | `GetQueueBranchOrderPaymentStatusResponse` |
 | `getReceipt(receiptId: string)` | `GetReceiptResponse` |
+| `getReceiptReturnInfo(request: Input<GetReceiptReturnInfoRequest>)` | `GetReceiptReturnInfoResponse` |
 | `getReceipts(request: Input<GetReceiptsRequest>)` | `Receipt[]` |
 | `getReceiptsByCashCount(request: Input<GetReceiptsByCashCountRequest>)` | `GetReceiptsByCashCountResponse` |
 | `getReceiptsByOrder(orderId: string)` | `GetReceiptsByOrderResponse` |
@@ -217,6 +218,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `getSalesPriceList()` | `SalesPrice[] \| undefined` |
 | `getSalesRepeatTemplates(request: Input<GetSalesRepeatTemplatesRequest>)` | `SalesRepeatTemplate[]` |
 | `getScheduledMealPlans(request: Input<GetScheduledMealPlansRequest>)` | `GetScheduledMealPlansResponse` |
+| `getSearchRecords(request: Input<GetSearchRecordsRequest>)` | `RecordGroup[]` |
 | `getShifts(request: Input<GetShiftsRequest>)` | `Shift[]` |
 | `getSpecialBarcodePatterns(request: Input<GetSpecialBarcodePatternsRequest>)` | `BarcodePattern[] \| undefined` |
 | `getStock(request: Input<GetStockRequest>)` | `ArticleStock[] \| undefined` |
@@ -286,6 +288,7 @@ Every method also accepts an optional trailing `requestId?: string` for debug tr
 | `processOrder(request: Input<ProcessOrderRequest>)` | `ProcessOrderResponse` |
 | `processPackingSlip(request: Input<ProcessPackingSlipRequest>)` | `ProcessPackingSlipResponse` |
 | `processProposal(request: Input<ProcessProposalRequest>)` | `ProcessProposalResponse` |
+| `processReceipt(request: Input<ProcessReceiptRequest>)` | `ProcessReceiptResponse` |
 | `queueBranchOrder(order?: Input<Order>)` | `QueueBranchOrderResponse` |
 | `queueBranchOrderPayment(paymentRequest?: Input<QueueBranchOrderPaymentRequest>)` | `QueueBranchOrderPaymentResponse` |
 | `redeemVoucherIssuance(request: Input<RedeemVoucherIssuanceRequest>)` | `RedeemVoucherIssuanceResponse` |
