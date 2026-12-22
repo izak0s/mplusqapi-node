@@ -11,7 +11,8 @@
  */
 
 import * as fs from 'node:fs';
-import { buildListWrapperMap, buildPrimitiveWrapperMap, parseWsdl } from './generate';
+import { buildListWrapperMap, buildPrimitiveWrapperMap } from './codegen/ir';
+import { parseWsdl } from './codegen/parse-wsdl';
 
 export type SurfaceVerdict = 'unchanged' | 'additive' | 'breaking';
 

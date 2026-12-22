@@ -44,9 +44,12 @@ src/
     deserializer.ts     Response XML → typed TS objects
     client.ts           MplusKassaClient with all methods
 scripts/
-  generate.ts           WSDL parser + code generator
-  sync-readme.ts        Updates the method/enum/interface counts in README
-wsdl.xml                Gitignored local WSDL cache for `generate:local`
+  generate.ts           CLI entrypoint + codegen orchestrator
+  diff-wsdl.ts          WSDL-IR diff & breaking-change classifier
+  sync-readme.ts        Updates the method/enum/interface counts in README + API.md
+  codegen/              Modular WSDL parser and TypeScript emitters
+spec/
+  mplusqapi.wsdl        Committed upstream WSDL snapshot
 ```
 
 Run the example against a live server:
