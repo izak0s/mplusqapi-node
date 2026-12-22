@@ -4,7 +4,7 @@ All 394 SOAP operations of the MplusKASSA API (`urn:mplusqapi`), as exposed by
 [`@izak0s/mplusqapi-node`](https://www.npmjs.com/package/@izak0s/mplusqapi-node) as typed async
 methods on `MplusKassaClient`. See the [README](README.md) for installation and usage.
 
-Every method also accepts an optional trailing `options?: string | MplusRequestOptions` (a `requestId` string, or `{ requestId, signal, timeout, context }`).
+Every method also accepts an optional trailing `options?: string | MplusRequestOptions` (a `requestId` string, or `{ requestId, signal, timeout, context, idempotent }`).
 `Input<T>` relaxes a response type for use as request input (e.g. `Date` fields, plain arrays).
 
 > Auto-generated from `src/generated/client.ts` by `npm run sync:readme` — do not edit manually.
@@ -405,3 +405,35 @@ Every method also accepts an optional trailing `options?: string | MplusRequestO
 | `updateTurnoverGroups(request: Input<UpdateTurnoverGroupsRequest>)` | `UpdateTurnoverGroupsResult` |
 | `verifyCredentials(request: Input<VerifyCredentialsRequest>)` | `VerifyCredentialsResponse` |
 | `verifyEmployeePassword(params: { terminal?: Input<Terminal>; employeeNumber?: number; password?: string })` | `boolean` |
+
+## Sync-marker iterators (25)
+
+Async generators that auto-paginate `syncMarker` / `syncMarkerLimit` endpoints via `for await`:
+
+| Method | Returns |
+| --- | --- |
+| `iterateActivities(request: Input<GetActivitiesRequest> = {})` | `AsyncGenerator<Activity, void, undefined>` |
+| `iterateActivityTypes(request: Input<GetActivityTypesRequest> = {})` | `AsyncGenerator<ActivityType, void, undefined>` |
+| `iterateArticleAlterationsGroups(request: Input<GetArticleAlterationsGroupsRequest> = {})` | `AsyncGenerator<ArticleAlterationsGroup, void, undefined>` |
+| `iterateArticleGroupChanges(request: Input<GetArticleGroupChangesRequest> = {})` | `AsyncGenerator<ChangedArticleGroup, void, undefined>` |
+| `iterateArticleGroups(request: Input<GetArticleGroupsRequest> = {})` | `AsyncGenerator<ArticleGroup, void, undefined>` |
+| `iterateCashDrawerBalancingList(request: Input<GetCashDrawerBalancingListRequest> = {})` | `AsyncGenerator<CashDrawerBalancing, void, undefined>` |
+| `iterateEmployees(request: Input<getEmployeesRequest> = {})` | `AsyncGenerator<Employee, void, undefined>` |
+| `iterateInterbranchDeliveries(request: Input<GetInterbranchDeliveriesRequest> = {})` | `AsyncGenerator<InterbranchDelivery, void, undefined>` |
+| `iterateInterbranchOrders(request: Input<GetInterbranchOrdersRequest> = {})` | `AsyncGenerator<InterbranchOrder, void, undefined>` |
+| `iterateInterbranchShipments(request: Input<GetInterbranchShipmentsRequest> = {})` | `AsyncGenerator<InterbranchShipment, void, undefined>` |
+| `iterateInvoices(request: Input<GetInvoicesRequest> = {})` | `AsyncGenerator<Invoice, void, undefined>` |
+| `iterateOrderChanges(request: Input<GetOrderChangesRequest> = {})` | `AsyncGenerator<OrderChange, void, undefined>` |
+| `iterateOrders(request: Input<GetOrdersRequest> = {})` | `AsyncGenerator<Order, void, undefined>` |
+| `iterateOrdersByExtOrderIds(request: Input<GetOrdersByExtOrderIdsRequest> = {})` | `AsyncGenerator<Order, void, undefined>` |
+| `iterateOrdersByReceipts(request: Input<GetOrdersByReceiptsRequest> = {})` | `AsyncGenerator<Order, void, undefined>` |
+| `iteratePackingSlips(request: Input<GetPackingSlipsRequest> = {})` | `AsyncGenerator<PackingSlip, void, undefined>` |
+| `iterateProducts(request: Input<GetProductsRequest> = {})` | `AsyncGenerator<Product, void, undefined>` |
+| `iterateProposals(request: Input<GetProposalsRequest> = {})` | `AsyncGenerator<Proposal, void, undefined>` |
+| `iteratePurchaseDeliveries(request: Input<GetPurchaseDeliveriesRequest> = {})` | `AsyncGenerator<PurchaseDelivery, void, undefined>` |
+| `iteratePurchaseDeliveriesV2(request: Input<GetPurchaseDeliveriesV2Request> = {})` | `AsyncGenerator<PurchaseDeliveryV2, void, undefined>` |
+| `iteratePurchaseOrders(request: Input<GetPurchaseOrdersRequest> = {})` | `AsyncGenerator<PurchaseOrder, void, undefined>` |
+| `iteratePurchaseOrdersV2(request: Input<GetPurchaseOrdersV2Request> = {})` | `AsyncGenerator<PurchaseOrderV2, void, undefined>` |
+| `iterateReceipts(request: Input<GetReceiptsRequest> = {})` | `AsyncGenerator<Receipt, void, undefined>` |
+| `iterateRelations(request: Input<GetRelationsRequest> = {})` | `AsyncGenerator<Relation, void, undefined>` |
+| `iterateTicketCounterSales(request: Input<GetTicketCounterSalesRequest> = {})` | `AsyncGenerator<TicketCounterSale, void, undefined>` |

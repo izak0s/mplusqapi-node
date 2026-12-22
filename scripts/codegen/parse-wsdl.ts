@@ -225,7 +225,7 @@ function extractDoc(node: Record<string, unknown>): string | undefined {
     typeof documentation === 'string'
       ? documentation
       : (((documentation as Record<string, unknown>)?.['#text'] as string | undefined) ?? '');
-  return text.trim().replace(/\s+/g, ' ') || undefined;
+  return text.trim().replace(/\s+/g, ' ').replace(/\*\//g, '*\\/') || undefined;
 }
 
 function attr(node: unknown, name: string): string | undefined {
@@ -263,7 +263,6 @@ function fetchText(url: string, redirectCount = 0): Promise<string> {
         port: parsedUrl.port,
         path: `${parsedUrl.pathname}${parsedUrl.search}`,
         protocol: parsedUrl.protocol,
-        rejectUnauthorized: false,
       },
       (res) => {
         const statusCode = res.statusCode ?? 0;

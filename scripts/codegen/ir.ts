@@ -145,3 +145,32 @@ export function buildPrimitiveWrapperMap(complexTypes: ComplexTypeDef[]): Primit
   }
   return map;
 }
+
+/**
+ * Marks complex fields on top-level response types optional (the server omits
+ * e.g. `relation` on NOT-FOUND responses) and returns the set of response type names.
+ */
+export function normalizeResponseOptionality(
+  complexTypes: ComplexTypeDef[],
+  operations: OperationDef[],
+  enumNames: Set<string>,
+  listWrapperMap: ListWrapperMap,
+): Set<string> {
+  const responseTypeNames = new Set(operations.map((op) => op.outputTsType));
+  const complexTypeByName = new Map(complexTypes.map((ct) => [ct.name, ct]));
+  for (const name of responseTypeNames) {
+    const ct = complexTypeByName.get(name);
+    if (!ct) continue;
+    for (const f of ct.fields) {
+      const isComplex =
+        !isPrimitive(f.tsType) &&
+        f.tsType !== 'Date' &&
+        f.tsType !== 'unknown' &&
+        !enumNames.has(f.wsdlType) &&
+        !listWrapperMap.has(f.wsdlType) &&
+        !f.array;
+      if (isComplex && !f.optional) f.optional = true;
+    }
+  }
+  return responseTypeNames;
+}

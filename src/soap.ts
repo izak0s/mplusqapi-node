@@ -80,6 +80,9 @@ export function serializeString(elemName: string, value: string): string {
 }
 
 export function serializeNumber(elemName: string, value: number): string {
+  if (!Number.isFinite(value)) {
+    throw new RangeError(`Cannot serialize non-finite number for '${elemName}': ${value}`);
+  }
   return `<${NS_PREFIX}:${elemName}>${value}</${NS_PREFIX}:${elemName}>`;
 }
 

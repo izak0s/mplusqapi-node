@@ -255,3 +255,12 @@ test('inline-complexType response wrappers resolve via a synthesized output type
   assert.ok(out.types.includes('export interface pingThingResponse'));
   assert.ok(out.deserializer.includes('export function deserializepingThingResponse('));
 });
+
+test('WSDL documentation containing */ is escaped in emitted JSDoc', () => {
+  const withComment = FIXTURE.replace(
+    '<operation name="pingThing">',
+    '<operation name="pingThing"><documentation>Watch out for */ closing comments</documentation>',
+  );
+  const generated = generateAll(withComment);
+  assert.ok(generated.client.includes('/** Watch out for *\\/ closing comments */'));
+});

@@ -1,6 +1,15 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { buildEnvelope, escapeXml, NS_PREFIX, parseEnvelopeBody, serializeBoolean, serializeString, toArray } from '../src/soap';
+import {
+  buildEnvelope,
+  escapeXml,
+  NS_PREFIX,
+  parseEnvelopeBody,
+  serializeBoolean,
+  serializeNumber,
+  serializeString,
+  toArray,
+} from '../src/soap';
 
 test('buildEnvelope wraps body in SOAP 1.1 envelope', () => {
   const xml = buildEnvelope('getOrders', `<${NS_PREFIX}:request/>`);
@@ -26,6 +35,12 @@ test('serializeString escapes its value', () => {
 test('serializeBoolean emits true/false text', () => {
   assert.equal(serializeBoolean('active', true), '<ns1:active>true</ns1:active>');
   assert.equal(serializeBoolean('active', false), '<ns1:active>false</ns1:active>');
+});
+
+test('serializeNumber rejects NaN and Infinity', () => {
+  assert.equal(serializeNumber('amount', 42), '<ns1:amount>42</ns1:amount>');
+  assert.throws(() => serializeNumber('amount', Number.NaN), RangeError);
+  assert.throws(() => serializeNumber('amount', Number.POSITIVE_INFINITY), RangeError);
 });
 
 test('toArray normalizes undefined, single value, and array', () => {

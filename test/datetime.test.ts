@@ -44,6 +44,10 @@ test('serializeDate emits the UTC calendar date (no zone shift)', () => {
   assert.ok(xml.includes('<ns1:year>1999</ns1:year>'));
 });
 
+test('serializeDate rejects an invalid Date', () => {
+  assert.throws(() => serializeDate('financialDate', new Date('invalid')), RangeError);
+});
+
 test('deserializeDateTime honors the payload timezone offset (exact)', () => {
   // timezone is minutes east of UTC: 13:45:30 at +120 == 11:45:30 UTC.
   // Active zone is intentionally UTC to prove the payload offset wins.

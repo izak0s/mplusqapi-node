@@ -43,6 +43,17 @@ const clientSource = fs.readFileSync(path.join(generatedDir, 'client.ts'), 'utf8
 const signatures = [...clientSource.matchAll(/^ {2}async ((?!rawCall\b)\w+)\((.*)\): (Promise<.*>) \{$/gm)]
   .map(([, name, params, ret]) => ({ name, params: params.replace(/\bT\./g, ''), ret: ret.replace(/\bT\./g, '') }))
   .sort((a, b) => a.name.localeCompare(b.name));
+const iterators = [...clientSource.matchAll(/^ {2}(iterate\w+)\((.*)\): (AsyncGenerator<.*>) \{$/gm)]
+  .map(([, name, params, ret]) => ({ name, params: params.replace(/\bT\./g, ''), ret: ret.replace(/\bT\./g, '') }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+const formatRow = (name: string, params: string, ret: string) => {
+  const cell = (s: string) => `\`${s}\``.replace(/\|/g, '\\|');
+  const paramList = params
+    .replace(/, options\?: string \| MplusRequestOptions$/, '')
+    .replace(/^options\?: string \| MplusRequestOptions$/, '');
+  return `| ${cell(`${name}(${paramList})`)} | ${cell(ret)} |`;
+};
 
 const apiMd = `# MplusKASSA API — method index
 
@@ -50,22 +61,22 @@ All ${signatures.length} SOAP operations of the MplusKASSA API (\`urn:mplusqapi\
 [\`@izak0s/mplusqapi-node\`](https://www.npmjs.com/package/@izak0s/mplusqapi-node) as typed async
 methods on \`MplusKassaClient\`. See the [README](README.md) for installation and usage.
 
-Every method also accepts an optional trailing \`options?: string | MplusRequestOptions\` (a \`requestId\` string, or \`{ requestId, signal, timeout, context }\`).
+Every method also accepts an optional trailing \`options?: string | MplusRequestOptions\` (a \`requestId\` string, or \`{ requestId, signal, timeout, context, idempotent }\`).
 \`Input<T>\` relaxes a response type for use as request input (e.g. \`Date\` fields, plain arrays).
 
 > Auto-generated from \`src/generated/client.ts\` by \`npm run sync:readme\` — do not edit manually.
 
 | Method | Returns |
 | --- | --- |
-${signatures
-  .map(({ name, params, ret }) => {
-    const cell = (s: string) => `\`${s}\``.replace(/\|/g, '\\|');
-    const paramList = params
-      .replace(/, options\?: string \| MplusRequestOptions$/, '')
-      .replace(/^options\?: string \| MplusRequestOptions$/, '');
-    return `| ${cell(`${name}(${paramList})`)} | ${cell(ret.replace(/^Promise<(.*)>$/, '$1'))} |`;
-  })
-  .join('\n')}
+${signatures.map(({ name, params, ret }) => formatRow(name, params, ret.replace(/^Promise<(.*)>$/, '$1'))).join('\n')}
+
+## Sync-marker iterators (${iterators.length})
+
+Async generators that auto-paginate \`syncMarker\` / \`syncMarkerLimit\` endpoints via \`for await\`:
+
+| Method | Returns |
+| --- | --- |
+${iterators.map(({ name, params, ret }) => formatRow(name, params, ret)).join('\n')}
 `;
 
 const apiMdPath = path.join(projectRoot, 'API.md');

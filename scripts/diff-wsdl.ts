@@ -11,7 +11,7 @@
  */
 
 import * as fs from 'node:fs';
-import { buildListWrapperMap, buildPrimitiveWrapperMap } from './codegen/ir';
+import { buildListWrapperMap, buildPrimitiveWrapperMap, normalizeResponseOptionality } from './codegen/ir';
 import { parseWsdl } from './codegen/parse-wsdl';
 
 export type SurfaceVerdict = 'unchanged' | 'additive' | 'breaking';
@@ -52,8 +52,10 @@ type ParsedWsdl = ReturnType<typeof parseWsdl>;
 type FieldLike = { name: string; tsType: string; wsdlType: string; array: boolean; optional: boolean };
 
 function makeTypeResolver(parsed: ParsedWsdl) {
+  const enumNames = new Set(parsed.enums.map((e) => e.name));
   const listWrappers = buildListWrapperMap(parsed.complexTypes);
   const primitiveWrappers = buildPrimitiveWrapperMap(parsed.complexTypes);
+  normalizeResponseOptionality(parsed.complexTypes, parsed.operations, enumNames, listWrappers);
 
   const resolveFieldType = (f: FieldLike): string => {
     const inner = !f.array ? listWrappers.get(f.wsdlType) : undefined;

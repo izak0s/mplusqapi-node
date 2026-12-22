@@ -61,7 +61,7 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "node --require ts-node/register/transpile-only --test test/*.test.ts",
-    "test:types": "tsc --noEmit -p tsconfig.json",
+    "test:types": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p scripts/tsconfig.json",
     "prepack": "npm run build",
     "pack:dry-run": "npm pack --dry-run"
   },

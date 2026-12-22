@@ -146,3 +146,13 @@ test('formatDiffMarkdown respects maxChars truncation', () => {
   assert.ok(md.length <= 80);
   assert.match(md, /truncated/);
 });
+
+test('complex field optionality on top-level response types matches emitted TS surface', () => {
+  const before = makeWsdl();
+  // GetOrderResponse.order is already emitted optional in TS regardless of minOccurs
+  const after = before.replace(
+    '<xsd:element name="order" type="tns:Order" minOccurs="0"/>',
+    '<xsd:element name="order" type="tns:Order" minOccurs="1"/>',
+  );
+  assert.equal(diffWsdl(before, after).verdict, 'unchanged');
+});

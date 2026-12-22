@@ -15,7 +15,7 @@ import { emitClient } from './codegen/emit-client';
 import { emitDeserializer } from './codegen/emit-deserializer';
 import { emitSerializer } from './codegen/emit-serializer';
 import { emitTypes } from './codegen/emit-types';
-import { buildListWrapperMap, buildPrimitiveWrapperMap, isPrimitive } from './codegen/ir';
+import { buildListWrapperMap, buildPrimitiveWrapperMap, normalizeResponseOptionality } from './codegen/ir';
 import { isUrl, loadWsdl, parseWsdl } from './codegen/parse-wsdl';
 
 export { buildListWrapperMap, buildPrimitiveWrapperMap, parseWsdl };
@@ -41,27 +41,10 @@ export function generateAll(xml: string): GenerateResult {
   const listWrapperMap = buildListWrapperMap(complexTypes);
   const primitiveWrapperMap = buildPrimitiveWrapperMap(complexTypes);
 
-  // Top-level response types: the WSDL marks fields required, but the server
-  // omits e.g. `relation` when result is NOT-FOUND. Complex fields become
-  // optional so absent data deserializes to undefined instead of a fabricated
-  // empty object. Remaining required fields (scalars/enums/dates) get an
-  // explicit missing-field throw in the deserializer instead of ''/NaN/false.
-  const responseTypeNames = new Set(operations.map((op) => op.outputTsType));
-  const complexTypeByName = new Map(complexTypes.map((ct) => [ct.name, ct]));
-  for (const name of responseTypeNames) {
-    const ct = complexTypeByName.get(name);
-    if (!ct) continue;
-    for (const f of ct.fields) {
-      const isComplex =
-        !isPrimitive(f.tsType) &&
-        f.tsType !== 'Date' &&
-        f.tsType !== 'unknown' &&
-        !enumNames.has(f.wsdlType) &&
-        !listWrapperMap.has(f.wsdlType) &&
-        !f.array;
-      if (isComplex && !f.optional) f.optional = true;
-    }
-  }
+  // Top-level response types: complex fields become optional so absent data
+  // (e.g. `relation` on NOT-FOUND) deserializes to undefined instead of a
+  // fabricated empty object. Remaining required scalars/enums/dates throw on omission.
+  const responseTypeNames = normalizeResponseOptionality(complexTypes, operations, enumNames, listWrapperMap);
 
   return {
     types: emitTypes(enums, complexTypes, listWrapperMap, primitiveWrapperMap),

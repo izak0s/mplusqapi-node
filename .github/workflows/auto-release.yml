@@ -49,10 +49,16 @@ jobs:
             level=patch
           elif [ "${{ contains(github.event.pull_request.labels.*.name, 'release:major') }}" = "true" ]; then
             level=major
-          elif git show HEAD^:spec/mplusqapi.wsdl > /tmp/old.wsdl 2>/dev/null \
-            && [ "$(npm run --silent diff:wsdl -- /tmp/old.wsdl spec/mplusqapi.wsdl --verdict)" = "breaking" ]; then
-            level=major
-            echo "::warning::Breaking WSDL change detected — bumping MAJOR."
+          elif git show HEAD^:spec/mplusqapi.wsdl > /tmp/old.wsdl 2>/dev/null; then
+            verdict=$(npm run --silent diff:wsdl -- /tmp/old.wsdl spec/mplusqapi.wsdl --verdict)
+            if [ "$verdict" = "breaking" ]; then
+              level=major
+              echo "::warning::Breaking WSDL change detected — bumping MAJOR."
+            elif [ "$verdict" = "unchanged" ]; then
+              level=patch
+            else
+              level=minor
+            fi
           else
             level=minor
           fi

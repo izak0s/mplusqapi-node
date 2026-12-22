@@ -102,6 +102,9 @@ export function serializeDateTime(elemName: string, value: Date): string {
 }
 
 export function serializeDate(elemName: string, value: Date): string {
+  if (Number.isNaN(value.getTime())) {
+    throw new RangeError(`Cannot serialize invalid Date for '${elemName}'`);
+  }
   // Date-only fields are calendar dates with no time/zone. We read the UTC
   // components so values round-trip with deserializeDate (which builds a
   // UTC-midnight Date). Construct outbound date-only values accordingly,
