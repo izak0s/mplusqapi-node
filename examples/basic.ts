@@ -36,23 +36,25 @@ async function main() {
   }
 }
 
-main().catch((err: unknown) => {
-  if (err instanceof MplusApiClientError) {
-    console.error(`\nClient error [${err.faultCode}]: ${err.message}`);
-    console.error('\n--- XML Request ---');
-    console.error(err.xmlRequest);
-    console.error('\n--- XML Response ---');
-    console.error(err.xmlResponse);
-  } else if (err instanceof MplusApiServerError) {
-    console.error(`\nServer error [${err.faultCode}]: ${err.message}`);
-    console.error('\n--- XML Request ---');
-    console.error(err.xmlRequest);
-  } else if (err instanceof MplusApiCommunicationError) {
-    console.error(`\nCommunication error: ${err.message}`);
-    if (err.xmlRequest) console.error('\n--- XML Request ---\n', err.xmlRequest);
-    if (err.xmlResponse) console.error('\n--- XML Response ---\n', err.xmlResponse);
-  } else {
-    console.error('\nUnexpected error:', err);
-  }
-  process.exit(1);
-});
+main()
+  .catch((err: unknown) => {
+    if (err instanceof MplusApiClientError) {
+      console.error(`\nClient error [${err.faultCode}]: ${err.message}`);
+      console.error('\n--- XML Request ---');
+      console.error(err.xmlRequest);
+      console.error('\n--- XML Response ---');
+      console.error(err.xmlResponse);
+    } else if (err instanceof MplusApiServerError) {
+      console.error(`\nServer error [${err.faultCode}]: ${err.message}`);
+      console.error('\n--- XML Request ---');
+      console.error(err.xmlRequest);
+    } else if (err instanceof MplusApiCommunicationError) {
+      console.error(`\nCommunication error: ${err.message}`);
+      if (err.xmlRequest) console.error('\n--- XML Request ---\n', err.xmlRequest);
+      if (err.xmlResponse) console.error('\n--- XML Response ---\n', err.xmlResponse);
+    } else {
+      console.error('\nUnexpected error:', err);
+    }
+    process.exitCode = 1;
+  })
+  .finally(() => client.close());

@@ -111,7 +111,11 @@ const client = new MplusKassaClient({
 | `retryDelay` | `500` | Base retry delay in ms, doubled per attempt (exponential backoff with jitter) |
 | `timezone` | `'Europe/Amsterdam'` | IANA zone used to interpret/emit the API's wall-clock date structs (see [Dates](#dates)) |
 | `signal` | — | `AbortSignal` to cancel all in-flight requests from this client (e.g. on shutdown) |
+| `httpsAgent` | keep-alive `https.Agent` | Optional custom Node.js `https.Agent` for connection pooling, proxies, or custom TLS certificates |
 | `httpClient` | `node:https` | Optional custom `HttpClient` transport (useful for mocking in tests or custom proxies) |
+| `onRequest` / `onResponse` / `onRetry` | — | Optional lifecycle hooks for structured logging and metrics (`operationName`, `requestId`, `attempt`, `durationMs`, `httpStatus`) |
+
+Call `client.close()` when shutting down short-lived scripts to close idle keep-alive sockets owned by the client. The built-in `node:https` transport automatically requests and decompresses `gzip`, `deflate`, and `br` responses.
 
 #### Execution context
 
@@ -136,8 +140,8 @@ const client = new MplusKassaClient({
 Retrying a mutation after an ambiguous network failure (e.g. a connection reset after the request was sent) could execute it twice — duplicate orders, double payments. The client guards against this:
 
 - **Rate limits (`HTTP 429`)**: retried for any call, honoring the server's `Retry-After` header (seconds or HTTP-date) when present.
-- **Idempotent operations** (requests carrying an `idempotencyKey`, e.g. `createOrderV3`, `payOrderV2`): the key is **auto-generated** (UUID) when you don't provide one, and transport errors plus gateway errors (`502`/`503`/`504`) are retried — the server deduplicates by key. Provide your own key to make retries safe across process restarts.
-- **All other operations**: only errors where the request provably never reached the server are retried (`ECONNREFUSED`, `ENOTFOUND`, DNS failures, unreachable host/network). Timeouts, connection resets, and HTTP 5xx responses are **not** retried — inspect `MplusApiCommunicationError.code` / `.httpStatus` and decide yourself.
+- **Idempotent operations** (read-only `get*` calls and mutations carrying an `idempotencyKey`, e.g. `createOrderV3`, `payOrderV2`): transport errors and gateway errors (`502`/`503`/`504`) are retried automatically. For keyed mutations, `idempotencyKey` is auto-generated (UUID) when omitted — provide your own key to make retries safe across process restarts.
+- **Other mutating operations**: only errors where the request provably never reached the server are retried (`ECONNREFUSED`, `ENOTFOUND`, DNS failures, unreachable host/network). Timeouts, connection resets, and HTTP 5xx responses are **not** retried unless you opt in per call via `{ idempotent: true }`.
 
 All attempts of one call share the same `X-Request-Id` header.
 
@@ -151,7 +155,7 @@ All attempts of one call share the same `X-Request-Id` header.
 
 ## Error Handling
 
-All errors extend `MplusApiError` and carry the raw XML for debugging:
+All errors extend `MplusApiError` and carry the raw XML (`xmlRequest`, `xmlResponse`) plus structured metadata (`operationName`, `requestId`, `cause`, and `detail` on SOAP faults) for debugging:
 
 ```typescript
 import {

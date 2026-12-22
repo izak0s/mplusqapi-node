@@ -47,11 +47,18 @@ export function parseEnvelopeBody(xml: string): { data: Record<string, unknown> 
 
   const fault = body['Fault'] as Record<string, unknown> | undefined;
   if (fault) {
+    const rawDetail = fault['detail'];
+    const detail =
+      rawDetail === undefined || rawDetail === null
+        ? undefined
+        : typeof rawDetail === 'string'
+          ? rawDetail
+          : JSON.stringify(rawDetail);
     return {
       fault: {
         faultcode: stripNs(String(fault['faultcode'] ?? '')),
         faultstring: String(fault['faultstring'] ?? ''),
-        detail: fault['detail'] !== undefined ? String(fault['detail']) : undefined,
+        detail,
       },
     };
   }

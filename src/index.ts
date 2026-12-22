@@ -12,4 +12,7 @@ export type {
   HttpResponse,
   LegacyConnectionOptions,
   MplusRequestOptions,
+  RequestHookEvent,
+  ResponseHookEvent,
+  RetryHookEvent,
 } from './transport';

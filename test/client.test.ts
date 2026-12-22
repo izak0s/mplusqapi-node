@@ -1,18 +1,19 @@
 import { strict as assert } from 'node:assert';
 import { beforeEach, test } from 'node:test';
-import { MplusApiDeserializationError } from '../src/errors';
+import { MplusApiClientError, MplusApiDeserializationError, MplusApiSerializationError } from '../src/errors';
 import { MplusKassaClient } from '../src/generated/client';
-import type { HttpClient, HttpRequest } from '../src/transport';
+import type { HttpClient, HttpRequest, HttpResponse } from '../src/transport';
 
 let postedBodies: string[] = [];
 let postedRequests: HttpRequest[] = [];
 let responseXml: string;
-let responseFn: ((req: HttpRequest) => string) | undefined;
+let responseFn: ((req: HttpRequest) => string | HttpResponse) | undefined;
 
 const httpStub: HttpClient = async (req) => {
   postedBodies.push(req.body);
   postedRequests.push(req);
-  return { status: 200, body: responseFn ? responseFn(req) : responseXml };
+  const res = responseFn ? responseFn(req) : responseXml;
+  return typeof res === 'string' ? { status: 200, body: res } : res;
 };
 
 beforeEach(() => {
@@ -143,4 +144,58 @@ test('iterateOrders throws if syncMarker fails to advance (guards against infini
       // consume
     }
   }, /Pagination did not advance/);
+});
+
+test('serialization failures throw MplusApiSerializationError with operationName and cause', async () => {
+  await assert.rejects(makeClient().createOrderV3({ order: { entryTimestamp: new Date('invalid') } }), (err: unknown) => {
+    assert.ok(err instanceof MplusApiSerializationError);
+    assert.equal(err.operationName, 'createOrderV3');
+    assert.ok(err.cause instanceof RangeError);
+    return true;
+  });
+  assert.equal(postedBodies.length, 0, 'failed serialization must not send HTTP request');
+});
+
+test('non-XML HTTP 200 response throws MplusApiDeserializationError with request context', async () => {
+  responseXml = '<html><body>Proxy maintenance</body></html>';
+  await assert.rejects(makeClient().getApiVersion({ requestId: 'rid-html' }), (err: unknown) => {
+    assert.ok(err instanceof MplusApiDeserializationError);
+    assert.equal(err.operationName, 'getApiVersion');
+    assert.equal(err.requestId, 'rid-html');
+    assert.equal(err.xmlResponse, responseXml);
+    assert.ok(err.cause instanceof Error);
+    return true;
+  });
+});
+
+test('HTTP 200 SOAP fault surfaces detail, operationName, and requestId', async () => {
+  responseXml = envelope(
+    '<SOAP-ENV:Fault><faultcode>SOAP-ENV:Client.DENIED</faultcode><faultstring>Denied</faultstring><detail>no rights</detail></SOAP-ENV:Fault>',
+  );
+  await assert.rejects(makeClient().getApiVersion({ requestId: 'rid-fault' }), (err: unknown) => {
+    assert.ok(err instanceof MplusApiClientError);
+    assert.equal(err.faultCode, 'Client.DENIED');
+    assert.equal(err.detail, 'no rights');
+    assert.equal(err.operationName, 'getApiVersion');
+    assert.equal(err.requestId, 'rid-fault');
+    return true;
+  });
+});
+
+test('read-only get* operations automatically retry transient HTTP 503', async () => {
+  let attempts = 0;
+  responseFn = () => {
+    if (++attempts === 1) return { status: 503, body: 'Temporarily Unavailable' };
+    return envelope('<ns1:GetOrdersResponse><ns1:orderList/></ns1:GetOrdersResponse>');
+  };
+  const client = new MplusKassaClient({
+    endpoint: 'https://test.invalid/',
+    auth: { ident: 'i', secret: 's' },
+    retryDelay: 1,
+    httpClient: httpStub,
+  });
+  const orders = await client.getOrders({});
+  assert.deepEqual(orders, []);
+  assert.equal(attempts, 2);
+  client.close();
 });

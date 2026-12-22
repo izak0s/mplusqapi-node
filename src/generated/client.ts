@@ -2,14 +2,11 @@
 
 import { randomUUID } from 'node:crypto';
 import { paginateBySyncMarker } from '../pagination';
-import { MplusRequestOptions, SoapTransport, TransportOptions } from '../transport';
+import { faultToError, MplusRequestOptions, SoapTransport, TransportOptions } from '../transport';
 import { buildEnvelope, parseEnvelopeBody } from '../soap';
 import {
   MplusApiDeserializationError,
   MplusApiSerializationError,
-  MplusApiFaultError,
-  MplusApiClientError,
-  MplusApiServerError,
 } from '../errors';
 import type * as T from './types';
 import * as S from './serializer';
@@ -22,6 +19,11 @@ export class MplusKassaClient {
 
   constructor(options: TransportOptions) {
     this.transport = new SoapTransport(options);
+  }
+
+  /** Destroys idle keep-alive sockets owned by this client so short-lived processes can exit cleanly. */
+  close(): void {
+    this.transport.close();
   }
 
   /** Escape hatch: send a raw SOAP body XML for an operation and return the raw XML response. */
@@ -39,27 +41,36 @@ export class MplusKassaClient {
     operationName: string,
     responseElementName: string,
     responseTypeName: string,
-    bodyXml: string,
+    serialize: () => string,
     deserialize: (obj: Record<string, unknown>) => R,
     idempotent: boolean,
     options?: string | MplusRequestOptions,
   ): Promise<R> {
     let xmlRequest = '';
     try {
-      xmlRequest = buildEnvelope(operationName, bodyXml);
+      xmlRequest = buildEnvelope(operationName, serialize());
     } catch (err) {
-      throw new MplusApiSerializationError(`Failed to serialize ${operationName}: ${err}`);
+      throw new MplusApiSerializationError(`Failed to serialize ${operationName}: ${err}`, {
+        operationName,
+        cause: err,
+      });
     }
 
-    const xmlResponse = await this.transport.send(operationName, xmlRequest, options, idempotent);
+    const { body: xmlResponse, requestId } = await this.transport.sendWithMeta(operationName, xmlRequest, options, idempotent);
 
-    const parsed = parseEnvelopeBody(xmlResponse);
+    let parsed: ReturnType<typeof parseEnvelopeBody>;
+    try {
+      parsed = parseEnvelopeBody(xmlResponse);
+    } catch (err) {
+      throw new MplusApiDeserializationError(
+        `Failed to parse SOAP envelope for ${operationName}: ${err}`,
+        xmlRequest,
+        xmlResponse,
+        { operationName, requestId, cause: err },
+      );
+    }
     if ('fault' in parsed) {
-      const { faultcode, faultstring } = parsed.fault;
-      const message = `[${faultcode}] ${operationName}: ${faultstring}`;
-      if (faultcode.startsWith('Client')) throw new MplusApiClientError(message, faultcode, xmlRequest, xmlResponse);
-      if (faultcode.startsWith('Server')) throw new MplusApiServerError(message, faultcode, xmlRequest, xmlResponse);
-      throw new MplusApiFaultError(message, faultcode, xmlRequest, xmlResponse);
+      throw faultToError(parsed.fault, operationName, xmlRequest, xmlResponse, requestId);
     }
 
     const responseData = parsed.data[responseElementName] as Record<string, unknown> | undefined;
@@ -68,6 +79,7 @@ export class MplusKassaClient {
         `Missing response element '${responseElementName}' in ${operationName} response`,
         xmlRequest,
         xmlResponse,
+        { operationName, requestId },
       );
     }
 
@@ -78,43 +90,41 @@ export class MplusKassaClient {
         `Failed to deserialize ${responseTypeName}: ${err}`,
         xmlRequest,
         xmlResponse,
+        { operationName, requestId, cause: err },
       );
     }
   }
 
   async getSalesPriceList(options?: string | MplusRequestOptions): Promise<T.SalesPrice[] | undefined> {
-    const bodyXml = S.serializeGetSalesPriceListBody();
     return (await this.call(
       'getSalesPriceList',
       'getSalesPriceListResponse',
       'getSalesPriceListResponse',
-      bodyXml,
+      () => S.serializeGetSalesPriceListBody(),
       D.deserializegetSalesPriceListResponse,
-      false,
+      true,
       options,
     )).salesPrice;
   }
 
   async getPriceGroupList(options?: string | MplusRequestOptions): Promise<T.PriceGroup[] | undefined> {
-    const bodyXml = S.serializeGetPriceGroupListBody();
     return (await this.call(
       'getPriceGroupList',
       'getPriceGroupListResponse',
       'getPriceGroupListResponse',
-      bodyXml,
+      () => S.serializeGetPriceGroupListBody(),
       D.deserializegetPriceGroupListResponse,
-      false,
+      true,
       options,
     )).priceGroup;
   }
 
   async logMistake(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.LogMistakeRequest> }, options?: string | MplusRequestOptions): Promise<T.LogMistakeResult> {
-    const bodyXml = S.serializeLogMistakeBody(params);
     return (await this.call(
       'logMistake',
       'LogMistakeResponse',
       'LogMistakeResponse',
-      bodyXml,
+      () => S.serializeLogMistakeBody(params),
       D.deserializeLogMistakeResponse,
       false,
       options,
@@ -122,12 +132,11 @@ export class MplusKassaClient {
   }
 
   async createRelation(relation?: T.Input<T.Relation>, options?: string | MplusRequestOptions): Promise<T.CreateRelationResponse> {
-    const bodyXml = S.serializeCreateRelationBody(relation);
     return this.call(
       'createRelation',
       'CreateRelationResponse',
       'CreateRelationResponse',
-      bodyXml,
+      () => S.serializeCreateRelationBody(relation),
       D.deserializeCreateRelationResponse,
       false,
       options,
@@ -135,12 +144,11 @@ export class MplusKassaClient {
   }
 
   async updateRelation(relation?: T.Input<T.Relation>, options?: string | MplusRequestOptions): Promise<T.UpdateRelationResponse> {
-    const bodyXml = S.serializeUpdateRelationBody(relation);
     return this.call(
       'updateRelation',
       'UpdateRelationResponse',
       'UpdateRelationResponse',
-      bodyXml,
+      () => S.serializeUpdateRelationBody(relation),
       D.deserializeUpdateRelationResponse,
       false,
       options,
@@ -148,25 +156,23 @@ export class MplusKassaClient {
   }
 
   async getRelation(relationNumber: number, options?: string | MplusRequestOptions): Promise<T.GetRelationResponse> {
-    const bodyXml = S.serializeGetRelationBody(relationNumber);
     return this.call(
       'getRelation',
       'GetRelationResponse',
       'GetRelationResponse',
-      bodyXml,
+      () => S.serializeGetRelationBody(relationNumber),
       D.deserializeGetRelationResponse,
-      false,
+      true,
       options,
     );
   }
 
   async findRelation(relation?: T.Input<T.Relation>, options?: string | MplusRequestOptions): Promise<T.FindRelationResponse> {
-    const bodyXml = S.serializeFindRelationBody(relation);
     return this.call(
       'findRelation',
       'FindRelationResponse',
       'FindRelationResponse',
-      bodyXml,
+      () => S.serializeFindRelationBody(relation),
       D.deserializeFindRelationResponse,
       false,
       options,
@@ -174,14 +180,13 @@ export class MplusKassaClient {
   }
 
   async getRelations(request?: T.Input<T.GetRelationsRequest>, options?: string | MplusRequestOptions): Promise<T.Relation[]> {
-    const bodyXml = S.serializeGetRelationsBody(request);
     return (await this.call(
       'getRelations',
       'GetRelationsResponse',
       'GetRelationsResponse',
-      bodyXml,
+      () => S.serializeGetRelationsBody(request),
       D.deserializeGetRelationsResponse,
-      false,
+      true,
       options,
     )).relationList;
   }
@@ -196,51 +201,47 @@ export class MplusKassaClient {
   }
 
   async getCustomFieldLists(options?: string | MplusRequestOptions): Promise<T.GetCustomFieldListsResponse> {
-    const bodyXml = S.serializeGetCustomFieldListsBody();
     return this.call(
       'getCustomFieldLists',
       'GetCustomFieldListsResponse',
       'GetCustomFieldListsResponse',
-      bodyXml,
+      () => S.serializeGetCustomFieldListsBody(),
       D.deserializeGetCustomFieldListsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getCardCategories(options?: string | MplusRequestOptions): Promise<T.GetCardCategoriesResponse> {
-    const bodyXml = S.serializeGetCardCategoriesBody();
     return this.call(
       'getCardCategories',
       'GetCardCategoriesResponse',
       'GetCardCategoriesResponse',
-      bodyXml,
+      () => S.serializeGetCardCategoriesBody(),
       D.deserializeGetCardCategoriesResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getCardCategoriesV2(request: T.Input<T.GetCardCategoriesV2Request>, options?: string | MplusRequestOptions): Promise<T.GetCardCategoriesV2Response> {
-    const bodyXml = S.serializeGetCardCategoriesV2Body(request);
     return this.call(
       'getCardCategoriesV2',
       'GetCardCategoriesV2Response',
       'GetCardCategoriesV2Response',
-      bodyXml,
+      () => S.serializeGetCardCategoriesV2Body(request),
       D.deserializeGetCardCategoriesV2Response,
-      false,
+      true,
       options,
     );
   }
 
   async adjustPoints(request: T.Input<T.AdjustPointsRequest>, options?: string | MplusRequestOptions): Promise<T.AdjustPointsResponse> {
-    const bodyXml = S.serializeAdjustPointsBody(request);
     return this.call(
       'adjustPoints',
       'AdjustPointsResponse',
       'AdjustPointsResponse',
-      bodyXml,
+      () => S.serializeAdjustPointsBody(request),
       D.deserializeAdjustPointsResponse,
       false,
       options,
@@ -248,27 +249,25 @@ export class MplusKassaClient {
   }
 
   async getRelationPoints(request: T.Input<T.GetRelationPointsRequest>, options?: string | MplusRequestOptions): Promise<T.GetRelationPoints[] | undefined> {
-    const bodyXml = S.serializeGetRelationPointsBody(request);
     return (await this.call(
       'getRelationPoints',
       'GetRelationPointsResponse',
       'GetRelationPointsResponse',
-      bodyXml,
+      () => S.serializeGetRelationPointsBody(request),
       D.deserializeGetRelationPointsResponse,
-      false,
+      true,
       options,
     )).relationPointsLst;
   }
 
   async getEmployees(request?: T.Input<T.getEmployeesRequest>, options?: string | MplusRequestOptions): Promise<T.Employee[]> {
-    const bodyXml = S.serializeGetEmployeesBody(request);
     return (await this.call(
       'getEmployees',
       'GetEmployeesResponse',
       'GetEmployeesResponse',
-      bodyXml,
+      () => S.serializeGetEmployeesBody(request),
       D.deserializeGetEmployeesResponse,
-      false,
+      true,
       options,
     )).employeeList;
   }
@@ -283,25 +282,23 @@ export class MplusKassaClient {
   }
 
   async getEmployee(employeeNumber: number, options?: string | MplusRequestOptions): Promise<T.GetEmployeeResponse> {
-    const bodyXml = S.serializeGetEmployeeBody(employeeNumber);
     return this.call(
       'getEmployee',
       'GetEmployeeResponse',
       'GetEmployeeResponse',
-      bodyXml,
+      () => S.serializeGetEmployeeBody(employeeNumber),
       D.deserializeGetEmployeeResponse,
-      false,
+      true,
       options,
     );
   }
 
   async findEmployee(employee?: T.Input<T.Employee>, options?: string | MplusRequestOptions): Promise<T.FindEmployeeResponse> {
-    const bodyXml = S.serializeFindEmployeeBody(employee);
     return this.call(
       'findEmployee',
       'FindEmployeeResponse',
       'FindEmployeeResponse',
-      bodyXml,
+      () => S.serializeFindEmployeeBody(employee),
       D.deserializeFindEmployeeResponse,
       false,
       options,
@@ -309,12 +306,11 @@ export class MplusKassaClient {
   }
 
   async createEmployee(employee?: T.Input<T.Employee>, options?: string | MplusRequestOptions): Promise<T.CreateEmployeeResponse> {
-    const bodyXml = S.serializeCreateEmployeeBody(employee);
     return this.call(
       'createEmployee',
       'CreateEmployeeResponse',
       'CreateEmployeeResponse',
-      bodyXml,
+      () => S.serializeCreateEmployeeBody(employee),
       D.deserializeCreateEmployeeResponse,
       false,
       options,
@@ -322,12 +318,11 @@ export class MplusKassaClient {
   }
 
   async updateEmployee(employee?: T.Input<T.Employee>, options?: string | MplusRequestOptions): Promise<T.UpdateEmployeeResponse> {
-    const bodyXml = S.serializeUpdateEmployeeBody(employee);
     return this.call(
       'updateEmployee',
       'UpdateEmployeeResponse',
       'UpdateEmployeeResponse',
-      bodyXml,
+      () => S.serializeUpdateEmployeeBody(employee),
       D.deserializeUpdateEmployeeResponse,
       false,
       options,
@@ -336,26 +331,24 @@ export class MplusKassaClient {
 
   /** Returns a list of all active employees with their number name and loginname. */
   async getActiveEmployeeList(terminal: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<T.EmployeeName[] | undefined> {
-    const bodyXml = S.serializeGetActiveEmployeeListBody(terminal);
     return (await this.call(
       'getActiveEmployeeList',
       'getEmployeeListResponse',
       'getEmployeeListResponse',
-      bodyXml,
+      () => S.serializeGetActiveEmployeeListBody(terminal),
       D.deserializegetEmployeeListResponse,
-      false,
+      true,
       options,
     )).return;
   }
 
   /** Returns whether the password is correct */
   async verifyEmployeePassword(params: { terminal?: T.Input<T.Terminal>; employeeNumber?: number; password?: string }, options?: string | MplusRequestOptions): Promise<boolean> {
-    const bodyXml = S.serializeVerifyEmployeePasswordBody(params);
     return (await this.call(
       'verifyEmployeePassword',
       'verifyEmployeePasswordResponse',
       'verifyEmployeePasswordResponse',
-      bodyXml,
+      () => S.serializeVerifyEmployeePasswordBody(params),
       D.deserializeverifyEmployeePasswordResponse,
       false,
       options,
@@ -363,135 +356,125 @@ export class MplusKassaClient {
   }
 
   async getMaxTableNumber(terminal: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<number> {
-    const bodyXml = S.serializeGetMaxTableNumberBody(terminal);
     return (await this.call(
       'getMaxTableNumber',
       'getMaxTableNumberResponse',
       'getMaxTableNumberResponse',
-      bodyXml,
+      () => S.serializeGetMaxTableNumberBody(terminal),
       D.deserializegetMaxTableNumberResponse,
-      false,
+      true,
       options,
     )).maxTableNumber;
   }
 
   /** (deprecated) does not support subtables */
   async getTableList(terminal: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<T.Table[] | undefined> {
-    const bodyXml = S.serializeGetTableListBody(terminal);
     return (await this.call(
       'getTableList',
       'getTableListResponse',
       'getTableListResponse',
-      bodyXml,
+      () => S.serializeGetTableListBody(terminal),
       D.deserializegetTableListResponse,
-      false,
+      true,
       options,
     )).table;
   }
 
   /** Retrieve a list of (sub)table states */
   async getTableListV2(terminal: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<T.WholeTable[] | undefined> {
-    const bodyXml = S.serializeGetTableListV2Body(terminal);
     return (await this.call(
       'getTableListV2',
       'getTableListV2Response',
       'getTableListV2Response',
-      bodyXml,
+      () => S.serializeGetTableListV2Body(terminal),
       D.deserializegetTableListV2Response,
-      false,
+      true,
       options,
     )).wholeTable;
   }
 
   /** Retrieve a list of (sub)table states, without terminal requirement */
   async getTableListV3(request: T.Input<T.getTableListV3Request>, options?: string | MplusRequestOptions): Promise<T.WholeTable[] | undefined> {
-    const bodyXml = S.serializeGetTableListV3Body(request);
     return (await this.call(
       'getTableListV3',
       'getTableListV3Response',
       'getTableListV3Response',
-      bodyXml,
+      () => S.serializeGetTableListV3Body(request),
       D.deserializegetTableListV3Response,
-      false,
+      true,
       options,
     )).wholeTable;
   }
 
   /** Retrieve a list of main tables for the specified branch number. */
   async getMainTableList(request: T.Input<T.getMainTableListRequest>, options?: string | MplusRequestOptions): Promise<T.MainTable[] | undefined> {
-    const bodyXml = S.serializeGetMainTableListBody(request);
     return (await this.call(
       'getMainTableList',
       'getMainTableListResponse',
       'getMainTableListResponse',
-      bodyXml,
+      () => S.serializeGetMainTableListBody(request),
       D.deserializegetMainTableListResponse,
-      false,
+      true,
       options,
     )).mainTable;
   }
 
   /** Retrieve a list of sub tables for the specified branch number. */
   async getSubTableList(request: T.Input<T.getSubTableListRequest>, options?: string | MplusRequestOptions): Promise<T.SubTableState[] | undefined> {
-    const bodyXml = S.serializeGetSubTableListBody(request);
     return (await this.call(
       'getSubTableList',
       'getSubTableListResponse',
       'getSubTableListResponse',
-      bodyXml,
+      () => S.serializeGetSubTableListBody(request),
       D.deserializegetSubTableListResponse,
-      false,
+      true,
       options,
     )).subTableState;
   }
 
   async getCourseList(terminal: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<T.Course[] | undefined> {
-    const bodyXml = S.serializeGetCourseListBody(terminal);
     return (await this.call(
       'getCourseList',
       'getCourseListResponse',
       'getCourseListResponse',
-      bodyXml,
+      () => S.serializeGetCourseListBody(terminal),
       D.deserializegetCourseListResponse,
-      false,
+      true,
       options,
     )).course;
   }
 
   async getCourseListV2(request: T.Input<T.GetCourseListV2Request>, options?: string | MplusRequestOptions): Promise<T.CourseInfo[] | undefined> {
-    const bodyXml = S.serializeGetCourseListV2Body(request);
     return (await this.call(
       'getCourseListV2',
       'GetCourseListV2Response',
       'GetCourseListV2Response',
-      bodyXml,
+      () => S.serializeGetCourseListV2Body(request),
       D.deserializeGetCourseListV2Response,
-      false,
+      true,
       options,
     )).course;
   }
 
   /** returns the current VAT rates of all branches. The exclAmount and vatAmount fields in the response type are not applicable to this call. */
   async getVatGroupList(options?: string | MplusRequestOptions): Promise<T.VatGroup[] | undefined> {
-    const bodyXml = S.serializeGetVatGroupListBody();
     return (await this.call(
       'getVatGroupList',
       'getVatGroupListResponse',
       'getVatGroupListResponse',
-      bodyXml,
+      () => S.serializeGetVatGroupListBody(),
       D.deserializegetVatGroupListResponse,
-      false,
+      true,
       options,
     )).vatGroup;
   }
 
   async saveTableOrder(params: { terminal?: T.Input<T.Terminal>; order?: T.Input<T.Order> }, options?: string | MplusRequestOptions): Promise<T.SaveTableOrderResponse> {
-    const bodyXml = S.serializeSaveTableOrderBody(params);
     return this.call(
       'saveTableOrder',
       'SaveTableOrderResponse',
       'SaveTableOrderResponse',
-      bodyXml,
+      () => S.serializeSaveTableOrderBody(params),
       D.deserializeSaveTableOrderResponse,
       false,
       options,
@@ -499,12 +482,11 @@ export class MplusKassaClient {
   }
 
   async saveTableOrderV2(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.SaveTableOrderRequest> }, options?: string | MplusRequestOptions): Promise<T.SaveTableOrderResponse> {
-    const bodyXml = S.serializeSaveTableOrderV2Body(params);
     return this.call(
       'saveTableOrderV2',
       'SaveTableOrderResponse',
       'SaveTableOrderResponse',
-      bodyXml,
+      () => S.serializeSaveTableOrderV2Body(params),
       D.deserializeSaveTableOrderResponse,
       false,
       options,
@@ -512,12 +494,11 @@ export class MplusKassaClient {
   }
 
   async createAndPayTableOrder(request?: T.Input<T.CreateAndPayTableOrderRequest>, options?: string | MplusRequestOptions): Promise<T.CreateAndPayTableOrderResponse> {
-    const bodyXml = S.serializeCreateAndPayTableOrderBody(request);
     return this.call(
       'createAndPayTableOrder',
       'CreateAndPayTableOrderResponse',
       'CreateAndPayTableOrderResponse',
-      bodyXml,
+      () => S.serializeCreateAndPayTableOrderBody(request),
       D.deserializeCreateAndPayTableOrderResponse,
       false,
       options,
@@ -525,12 +506,11 @@ export class MplusKassaClient {
   }
 
   async moveTableOrder(params: { terminal?: T.Input<T.Terminal>; order?: T.Input<T.Order>; tableNumber?: number }, options?: string | MplusRequestOptions): Promise<T.MoveTableOrderResponse> {
-    const bodyXml = S.serializeMoveTableOrderBody(params);
     return this.call(
       'moveTableOrder',
       'MoveTableOrderResponse',
       'MoveTableOrderResponse',
-      bodyXml,
+      () => S.serializeMoveTableOrderBody(params),
       D.deserializeMoveTableOrderResponse,
       false,
       options,
@@ -538,12 +518,11 @@ export class MplusKassaClient {
   }
 
   async moveTableOrderV2(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.MoveTableOrderRequest> }, options?: string | MplusRequestOptions): Promise<T.MoveTableOrderResponse> {
-    const bodyXml = S.serializeMoveTableOrderV2Body(params);
     return this.call(
       'moveTableOrderV2',
       'MoveTableOrderResponse',
       'MoveTableOrderResponse',
-      bodyXml,
+      () => S.serializeMoveTableOrderV2Body(params),
       D.deserializeMoveTableOrderResponse,
       false,
       options,
@@ -552,12 +531,11 @@ export class MplusKassaClient {
 
   async moveTableOrderV3(request: T.Input<T.MoveTableOrderV3Request>, options?: string | MplusRequestOptions): Promise<T.MoveTableOrderV3Response> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeMoveTableOrderV3Body(request);
     return this.call(
       'moveTableOrderV3',
       'MoveTableOrderV3Response',
       'MoveTableOrderV3Response',
-      bodyXml,
+      () => S.serializeMoveTableOrderV3Body(request),
       D.deserializeMoveTableOrderV3Response,
       true,
       options,
@@ -565,51 +543,47 @@ export class MplusKassaClient {
   }
 
   async getTableOrder(params: { terminal?: T.Input<T.Terminal>; branchNumber?: number; tableNumber?: number }, options?: string | MplusRequestOptions): Promise<T.GetTableOrderResponse> {
-    const bodyXml = S.serializeGetTableOrderBody(params);
     return this.call(
       'getTableOrder',
       'GetTableOrderResponse',
       'GetTableOrderResponse',
-      bodyXml,
+      () => S.serializeGetTableOrderBody(params),
       D.deserializeGetTableOrderResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getTableOrderV2(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.GetTableOrderRequest> }, options?: string | MplusRequestOptions): Promise<T.GetTableOrderResponse> {
-    const bodyXml = S.serializeGetTableOrderV2Body(params);
     return this.call(
       'getTableOrderV2',
       'GetTableOrderResponse',
       'GetTableOrderResponse',
-      bodyXml,
+      () => S.serializeGetTableOrderV2Body(params),
       D.deserializeGetTableOrderResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getTableOrderV3(request: T.Input<T.GetTableOrderV3Request>, options?: string | MplusRequestOptions): Promise<T.GetTableOrderResponse> {
-    const bodyXml = S.serializeGetTableOrderV3Body(request);
     return this.call(
       'getTableOrderV3',
       'GetTableOrderResponse',
       'GetTableOrderResponse',
-      bodyXml,
+      () => S.serializeGetTableOrderV3Body(request),
       D.deserializeGetTableOrderResponse,
-      false,
+      true,
       options,
     );
   }
 
   async findTableOrder(params: { terminal?: T.Input<T.Terminal>; extOrderId?: string }, options?: string | MplusRequestOptions): Promise<T.GetTableOrderResponse> {
-    const bodyXml = S.serializeFindTableOrderBody(params);
     return this.call(
       'findTableOrder',
       'GetTableOrderResponse',
       'GetTableOrderResponse',
-      bodyXml,
+      () => S.serializeFindTableOrderBody(params),
       D.deserializeGetTableOrderResponse,
       false,
       options,
@@ -617,12 +591,11 @@ export class MplusKassaClient {
   }
 
   async releaseTable(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.ReleaseTableRequest> }, options?: string | MplusRequestOptions): Promise<T.ReleaseTableOrderResult> {
-    const bodyXml = S.serializeReleaseTableBody(params);
     return (await this.call(
       'releaseTable',
       'ReleaseTableResponse',
       'ReleaseTableResponse',
-      bodyXml,
+      () => S.serializeReleaseTableBody(params),
       D.deserializeReleaseTableResponse,
       false,
       options,
@@ -630,12 +603,11 @@ export class MplusKassaClient {
   }
 
   async releaseTableV2(request: T.Input<T.ReleaseTableV2Request>, options?: string | MplusRequestOptions): Promise<T.ReleaseTableV2Result> {
-    const bodyXml = S.serializeReleaseTableV2Body(request);
     return (await this.call(
       'releaseTableV2',
       'ReleaseTableV2Response',
       'ReleaseTableV2Response',
-      bodyXml,
+      () => S.serializeReleaseTableV2Body(request),
       D.deserializeReleaseTableV2Response,
       false,
       options,
@@ -643,12 +615,11 @@ export class MplusKassaClient {
   }
 
   async setSubTableCount(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.SetSubtableCountRequest> }, options?: string | MplusRequestOptions): Promise<boolean> {
-    const bodyXml = S.serializeSetSubTableCountBody(params);
     return (await this.call(
       'setSubTableCount',
       'SetSubtableCountResponse',
       'SetSubtableCountResponse',
-      bodyXml,
+      () => S.serializeSetSubTableCountBody(params),
       D.deserializeSetSubtableCountResponse,
       false,
       options,
@@ -657,54 +628,50 @@ export class MplusKassaClient {
 
   /** deprecated, does not support subtables use getTableOrderCourseListV2 instead */
   async getTableOrderCourseList(params: { terminal?: T.Input<T.Terminal>; branchNumber?: number; tableNumber?: number }, options?: string | MplusRequestOptions): Promise<T.GetTableOrderCourseListResponse> {
-    const bodyXml = S.serializeGetTableOrderCourseListBody(params);
     return this.call(
       'getTableOrderCourseList',
       'GetTableOrderCourseListResponse',
       'GetTableOrderCourseListResponse',
-      bodyXml,
+      () => S.serializeGetTableOrderCourseListBody(params),
       D.deserializeGetTableOrderCourseListResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** returns the list of courses for the specified table */
   async getTableOrderCourseListV2(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.GetTableOrderCourseListRequest> }, options?: string | MplusRequestOptions): Promise<T.GetTableOrderCourseListResponse> {
-    const bodyXml = S.serializeGetTableOrderCourseListV2Body(params);
     return this.call(
       'getTableOrderCourseListV2',
       'GetTableOrderCourseListResponse',
       'GetTableOrderCourseListResponse',
-      bodyXml,
+      () => S.serializeGetTableOrderCourseListV2Body(params),
       D.deserializeGetTableOrderCourseListResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** returns the list of courses for the specified table */
   async getTableOrderCourseListV3(request: T.Input<T.GetTableOrderCourseListRequest>, options?: string | MplusRequestOptions): Promise<T.GetTableOrderCourseListResponse> {
-    const bodyXml = S.serializeGetTableOrderCourseListV3Body(request);
     return this.call(
       'getTableOrderCourseListV3',
       'GetTableOrderCourseListResponse',
       'GetTableOrderCourseListResponse',
-      bodyXml,
+      () => S.serializeGetTableOrderCourseListV3Body(request),
       D.deserializeGetTableOrderCourseListResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** deprecated, does not support subtables use requestNextTableOrderCourseV2 instead */
   async requestTableOrderCourse(params: { terminal?: T.Input<T.Terminal>; branchNumber?: number; tableNumber?: number; employeeNumber?: number; courseNumber?: number }, options?: string | MplusRequestOptions): Promise<T.RequestTableOrderCourseResponse> {
-    const bodyXml = S.serializeRequestTableOrderCourseBody(params);
     return this.call(
       'requestTableOrderCourse',
       'RequestTableOrderCourseResponse',
       'RequestTableOrderCourseResponse',
-      bodyXml,
+      () => S.serializeRequestTableOrderCourseBody(params),
       D.deserializeRequestTableOrderCourseResponse,
       false,
       options,
@@ -713,12 +680,11 @@ export class MplusKassaClient {
 
   /** request serving of next course */
   async requestNextTableOrderCourseV2(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.RequestNextTableOrderCourseRequest> }, options?: string | MplusRequestOptions): Promise<T.RequestTableOrderCourseResponse> {
-    const bodyXml = S.serializeRequestNextTableOrderCourseV2Body(params);
     return this.call(
       'requestNextTableOrderCourseV2',
       'RequestTableOrderCourseResponse',
       'RequestTableOrderCourseResponse',
-      bodyXml,
+      () => S.serializeRequestNextTableOrderCourseV2Body(params),
       D.deserializeRequestTableOrderCourseResponse,
       false,
       options,
@@ -727,12 +693,11 @@ export class MplusKassaClient {
 
   /** request serving of next course */
   async requestNextTableOrderCourseV3(request: T.Input<T.RequestNextTableOrderCourseV3Request>, options?: string | MplusRequestOptions): Promise<T.RequestTableOrderCourseResponse> {
-    const bodyXml = S.serializeRequestNextTableOrderCourseV3Body(request);
     return this.call(
       'requestNextTableOrderCourseV3',
       'RequestTableOrderCourseResponse',
       'RequestTableOrderCourseResponse',
-      bodyXml,
+      () => S.serializeRequestNextTableOrderCourseV3Body(request),
       D.deserializeRequestTableOrderCourseResponse,
       false,
       options,
@@ -741,12 +706,11 @@ export class MplusKassaClient {
 
   /** use this function to save EFT transactions that are not associated with a payment. */
   async storeSinglyEftTransaction(params: { terminal?: T.Input<T.TerminalId>; eftTransaction?: T.Input<T.EftTransactionDetails> }, options?: string | MplusRequestOptions): Promise<T.StoreSinglyEftTransactionResponse> {
-    const bodyXml = S.serializeStoreSinglyEftTransactionBody(params);
     return this.call(
       'storeSinglyEftTransaction',
       'StoreSinglyEftTransactionResponse',
       'StoreSinglyEftTransactionResponse',
-      bodyXml,
+      () => S.serializeStoreSinglyEftTransactionBody(params),
       D.deserializeStoreSinglyEftTransactionResponse,
       false,
       options,
@@ -754,12 +718,11 @@ export class MplusKassaClient {
   }
 
   async queueBranchOrder(order?: T.Input<T.Order>, options?: string | MplusRequestOptions): Promise<T.QueueBranchOrderResponse> {
-    const bodyXml = S.serializeQueueBranchOrderBody(order);
     return this.call(
       'queueBranchOrder',
       'QueueBranchOrderResponse',
       'QueueBranchOrderResponse',
-      bodyXml,
+      () => S.serializeQueueBranchOrderBody(order),
       D.deserializeQueueBranchOrderResponse,
       false,
       options,
@@ -768,12 +731,11 @@ export class MplusKassaClient {
 
   /** queues the supplied */
   async queueBranchOrderPayment(paymentRequest?: T.Input<T.QueueBranchOrderPaymentRequest>, options?: string | MplusRequestOptions): Promise<T.QueueBranchOrderPaymentResponse> {
-    const bodyXml = S.serializeQueueBranchOrderPaymentBody(paymentRequest);
     return this.call(
       'queueBranchOrderPayment',
       'QueueBranchOrderPaymentResponse',
       'QueueBranchOrderPaymentResponse',
-      bodyXml,
+      () => S.serializeQueueBranchOrderPaymentBody(paymentRequest),
       D.deserializeQueueBranchOrderPaymentResponse,
       false,
       options,
@@ -782,25 +744,23 @@ export class MplusKassaClient {
 
   /** retrieves the current state of a previously queued payment */
   async getQueueBranchOrderPaymentStatus(queuedPaymentId: string, options?: string | MplusRequestOptions): Promise<T.GetQueueBranchOrderPaymentStatusResponse> {
-    const bodyXml = S.serializeGetQueueBranchOrderPaymentStatusBody(queuedPaymentId);
     return this.call(
       'getQueueBranchOrderPaymentStatus',
       'GetQueueBranchOrderPaymentStatusResponse',
       'GetQueueBranchOrderPaymentStatusResponse',
-      bodyXml,
+      () => S.serializeGetQueueBranchOrderPaymentStatusBody(queuedPaymentId),
       D.deserializeGetQueueBranchOrderPaymentStatusResponse,
-      false,
+      true,
       options,
     );
   }
 
   async updateOrder(order?: T.Input<T.Order>, options?: string | MplusRequestOptions): Promise<T.UpdateOrderResponse> {
-    const bodyXml = S.serializeUpdateOrderBody(order);
     return this.call(
       'updateOrder',
       'UpdateOrderResponse',
       'UpdateOrderResponse',
-      bodyXml,
+      () => S.serializeUpdateOrderBody(order),
       D.deserializeUpdateOrderResponse,
       false,
       options,
@@ -808,12 +768,11 @@ export class MplusKassaClient {
   }
 
   async updateOrderV2(request: T.Input<T.UpdateOrderV2Request>, options?: string | MplusRequestOptions): Promise<T.UpdateOrderV2Response> {
-    const bodyXml = S.serializeUpdateOrderV2Body(request);
     return this.call(
       'updateOrderV2',
       'UpdateOrderV2Response',
       'UpdateOrderV2Response',
-      bodyXml,
+      () => S.serializeUpdateOrderV2Body(request),
       D.deserializeUpdateOrderV2Response,
       false,
       options,
@@ -821,12 +780,11 @@ export class MplusKassaClient {
   }
 
   async saveOrder(order?: T.Input<T.Order>, options?: string | MplusRequestOptions): Promise<T.SaveOrderResponse> {
-    const bodyXml = S.serializeSaveOrderBody(order);
     return this.call(
       'saveOrder',
       'SaveOrderResponse',
       'SaveOrderResponse',
-      bodyXml,
+      () => S.serializeSaveOrderBody(order),
       D.deserializeSaveOrderResponse,
       false,
       options,
@@ -834,27 +792,25 @@ export class MplusKassaClient {
   }
 
   async getOrder(orderId: string, options?: string | MplusRequestOptions): Promise<T.GetOrderResponse> {
-    const bodyXml = S.serializeGetOrderBody(orderId);
     return this.call(
       'getOrder',
       'GetOrderResponse',
       'GetOrderResponse',
-      bodyXml,
+      () => S.serializeGetOrderBody(orderId),
       D.deserializeGetOrderResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getOrderChanges(request: T.Input<T.GetOrderChangesRequest>, options?: string | MplusRequestOptions): Promise<T.OrderChange[]> {
-    const bodyXml = S.serializeGetOrderChangesBody(request);
     return (await this.call(
       'getOrderChanges',
       'GetOrderChangesResponse',
       'GetOrderChangesResponse',
-      bodyXml,
+      () => S.serializeGetOrderChangesBody(request),
       D.deserializeGetOrderChangesResponse,
-      false,
+      true,
       options,
     )).orderChangeList;
   }
@@ -869,25 +825,23 @@ export class MplusKassaClient {
   }
 
   async getOrderHistory(request: T.Input<T.GetOrderHistoryRequest>, options?: string | MplusRequestOptions): Promise<T.OrderHistoryOrderDetailsList | undefined> {
-    const bodyXml = S.serializeGetOrderHistoryBody(request);
     return (await this.call(
       'getOrderHistory',
       'GetOrderHistoryResponse',
       'GetOrderHistoryResponse',
-      bodyXml,
+      () => S.serializeGetOrderHistoryBody(request),
       D.deserializeGetOrderHistoryResponse,
-      false,
+      true,
       options,
     )).orderHistoryOrderDetailsList;
   }
 
   async findOrder(extOrderId: string, options?: string | MplusRequestOptions): Promise<T.GetOrderResponse> {
-    const bodyXml = S.serializeFindOrderBody(extOrderId);
     return this.call(
       'findOrder',
       'GetOrderResponse',
       'GetOrderResponse',
-      bodyXml,
+      () => S.serializeFindOrderBody(extOrderId),
       D.deserializeGetOrderResponse,
       false,
       options,
@@ -895,12 +849,11 @@ export class MplusKassaClient {
   }
 
   async cancelOrder(params: { orderId?: string; request?: T.Input<T.CancelOrderRequest> }, options?: string | MplusRequestOptions): Promise<T.CancelOrderResponse> {
-    const bodyXml = S.serializeCancelOrderBody(params);
     return this.call(
       'cancelOrder',
       'CancelOrderResponse',
       'CancelOrderResponse',
-      bodyXml,
+      () => S.serializeCancelOrderBody(params),
       D.deserializeCancelOrderResponse,
       false,
       options,
@@ -909,12 +862,11 @@ export class MplusKassaClient {
 
   /** Tries to cancel the specified order. If the order is already cancelled, the call will try to undo the cancel action (this behaviour does currently not work for branch orders). */
   async cancelOrderV2(request: T.Input<T.CancelOrderV2Request>, options?: string | MplusRequestOptions): Promise<T.CancelOrderResponse> {
-    const bodyXml = S.serializeCancelOrderV2Body(request);
     return this.call(
       'cancelOrderV2',
       'CancelOrderResponse',
       'CancelOrderResponse',
-      bodyXml,
+      () => S.serializeCancelOrderV2Body(request),
       D.deserializeCancelOrderResponse,
       false,
       options,
@@ -922,12 +874,11 @@ export class MplusKassaClient {
   }
 
   async cancelTableOrder(params: { terminal?: T.Input<T.Terminal>; branchNumber?: number; tableNumber?: number }, options?: string | MplusRequestOptions): Promise<T.CancelOrderResponse> {
-    const bodyXml = S.serializeCancelTableOrderBody(params);
     return this.call(
       'cancelTableOrder',
       'CancelOrderResponse',
       'CancelOrderResponse',
-      bodyXml,
+      () => S.serializeCancelTableOrderBody(params),
       D.deserializeCancelOrderResponse,
       false,
       options,
@@ -935,12 +886,11 @@ export class MplusKassaClient {
   }
 
   async cancelTableOrderV2(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.CancelTableOrderRequest> }, options?: string | MplusRequestOptions): Promise<T.CancelOrderResponse> {
-    const bodyXml = S.serializeCancelTableOrderV2Body(params);
     return this.call(
       'cancelTableOrderV2',
       'CancelOrderResponse',
       'CancelOrderResponse',
-      bodyXml,
+      () => S.serializeCancelTableOrderV2Body(params),
       D.deserializeCancelOrderResponse,
       false,
       options,
@@ -948,12 +898,11 @@ export class MplusKassaClient {
   }
 
   async payInvoice(request: T.Input<T.PayInvoiceRequest>, options?: string | MplusRequestOptions): Promise<T.PayInvoiceResponse> {
-    const bodyXml = S.serializePayInvoiceBody(request);
     return this.call(
       'payInvoice',
       'PayInvoiceResponse',
       'PayInvoiceResponse',
-      bodyXml,
+      () => S.serializePayInvoiceBody(request),
       D.deserializePayInvoiceResponse,
       false,
       options,
@@ -961,12 +910,11 @@ export class MplusKassaClient {
   }
 
   async deliverOrder(request: T.Input<T.DeliverOrderRequest>, options?: string | MplusRequestOptions): Promise<T.DeliverOrderResponse> {
-    const bodyXml = S.serializeDeliverOrderBody(request);
     return this.call(
       'deliverOrder',
       'DeliverOrderResponse',
       'DeliverOrderResponse',
-      bodyXml,
+      () => S.serializeDeliverOrderBody(request),
       D.deserializeDeliverOrderResponse,
       false,
       options,
@@ -974,12 +922,11 @@ export class MplusKassaClient {
   }
 
   async deliverOrderV2(request: T.Input<T.DeliverOrderV2Request>, options?: string | MplusRequestOptions): Promise<T.DeliverOrderV2Response> {
-    const bodyXml = S.serializeDeliverOrderV2Body(request);
     return this.call(
       'deliverOrderV2',
       'DeliverOrderV2Response',
       'DeliverOrderV2Response',
-      bodyXml,
+      () => S.serializeDeliverOrderV2Body(request),
       D.deserializeDeliverOrderV2Response,
       false,
       options,
@@ -988,27 +935,25 @@ export class MplusKassaClient {
 
   /** Returns a list of all available order categories. */
   async getOrderCategories(options?: string | MplusRequestOptions): Promise<T.OrderCategory[] | undefined> {
-    const bodyXml = S.serializeGetOrderCategoriesBody();
     return (await this.call(
       'getOrderCategories',
       'GetOrderCategoriesResponse',
       'GetOrderCategoriesResponse',
-      bodyXml,
+      () => S.serializeGetOrderCategoriesBody(),
       D.deserializeGetOrderCategoriesResponse,
-      false,
+      true,
       options,
     )).orderCategory;
   }
 
   async getReceipts(request: T.Input<T.GetReceiptsRequest>, options?: string | MplusRequestOptions): Promise<T.Receipt[]> {
-    const bodyXml = S.serializeGetReceiptsBody(request);
     return (await this.call(
       'getReceipts',
       'GetReceiptsResponse',
       'GetReceiptsResponse',
-      bodyXml,
+      () => S.serializeGetReceiptsBody(request),
       D.deserializeGetReceiptsResponse,
-      false,
+      true,
       options,
     )).receiptList;
   }
@@ -1023,51 +968,47 @@ export class MplusKassaClient {
   }
 
   async getReceipt(receiptId: string, options?: string | MplusRequestOptions): Promise<T.GetReceiptResponse> {
-    const bodyXml = S.serializeGetReceiptBody(receiptId);
     return this.call(
       'getReceipt',
       'GetReceiptResponse',
       'GetReceiptResponse',
-      bodyXml,
+      () => S.serializeGetReceiptBody(receiptId),
       D.deserializeGetReceiptResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getReceiptsByOrder(orderId: string, options?: string | MplusRequestOptions): Promise<T.GetReceiptsByOrderResponse> {
-    const bodyXml = S.serializeGetReceiptsByOrderBody(orderId);
     return this.call(
       'getReceiptsByOrder',
       'GetReceiptsByOrderResponse',
       'GetReceiptsByOrderResponse',
-      bodyXml,
+      () => S.serializeGetReceiptsByOrderBody(orderId),
       D.deserializeGetReceiptsByOrderResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getReceiptsByCashCount(request: T.Input<T.GetReceiptsByCashCountRequest>, options?: string | MplusRequestOptions): Promise<T.GetReceiptsByCashCountResponse> {
-    const bodyXml = S.serializeGetReceiptsByCashCountBody(request);
     return this.call(
       'getReceiptsByCashCount',
       'GetReceiptsByCashCountResponse',
       'GetReceiptsByCashCountResponse',
-      bodyXml,
+      () => S.serializeGetReceiptsByCashCountBody(request),
       D.deserializeGetReceiptsByCashCountResponse,
-      false,
+      true,
       options,
     );
   }
 
   async printReceipt(terminal: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<T.PrintReceiptResponse> {
-    const bodyXml = S.serializePrintReceiptBody(terminal);
     return this.call(
       'printReceipt',
       'PrintReceiptResponse',
       'PrintReceiptResponse',
-      bodyXml,
+      () => S.serializePrintReceiptBody(terminal),
       D.deserializePrintReceiptResponse,
       false,
       options,
@@ -1076,12 +1017,11 @@ export class MplusKassaClient {
 
   async printReceiptV2(request: T.Input<T.PrintReceiptV2Request>, options?: string | MplusRequestOptions): Promise<T.PrintReceiptV2Response> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializePrintReceiptV2Body(request);
     return this.call(
       'printReceiptV2',
       'PrintReceiptV2Response',
       'PrintReceiptV2Response',
-      bodyXml,
+      () => S.serializePrintReceiptV2Body(request),
       D.deserializePrintReceiptV2Response,
       true,
       options,
@@ -1089,12 +1029,11 @@ export class MplusKassaClient {
   }
 
   async printTableReceipt(params: { terminal?: T.Input<T.Terminal>; tableNumber?: number }, options?: string | MplusRequestOptions): Promise<T.PrintTableReceiptResponse> {
-    const bodyXml = S.serializePrintTableReceiptBody(params);
     return this.call(
       'printTableReceipt',
       'PrintTableReceiptResponse',
       'PrintTableReceiptResponse',
-      bodyXml,
+      () => S.serializePrintTableReceiptBody(params),
       D.deserializePrintTableReceiptResponse,
       false,
       options,
@@ -1102,12 +1041,11 @@ export class MplusKassaClient {
   }
 
   async printTableReceiptV2(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.PrintTableReceiptRequest> }, options?: string | MplusRequestOptions): Promise<T.PrintTableReceiptResponse> {
-    const bodyXml = S.serializePrintTableReceiptV2Body(params);
     return this.call(
       'printTableReceiptV2',
       'PrintTableReceiptResponse',
       'PrintTableReceiptResponse',
-      bodyXml,
+      () => S.serializePrintTableReceiptV2Body(params),
       D.deserializePrintTableReceiptResponse,
       false,
       options,
@@ -1116,12 +1054,11 @@ export class MplusKassaClient {
 
   async printTableReceiptV3(request: T.Input<T.PrintTableReceiptV3Request>, options?: string | MplusRequestOptions): Promise<T.PrintTableReceiptV3Response> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializePrintTableReceiptV3Body(request);
     return this.call(
       'printTableReceiptV3',
       'PrintTableReceiptV3Response',
       'PrintTableReceiptV3Response',
-      bodyXml,
+      () => S.serializePrintTableReceiptV3Body(request),
       D.deserializePrintTableReceiptV3Response,
       true,
       options,
@@ -1129,66 +1066,61 @@ export class MplusKassaClient {
   }
 
   async getJournals(request: T.Input<T.GetJournalsRequest>, options?: string | MplusRequestOptions): Promise<T.Journal[]> {
-    const bodyXml = S.serializeGetJournalsBody(request);
     return (await this.call(
       'getJournals',
       'GetJournalsResponse',
       'GetJournalsResponse',
-      bodyXml,
+      () => S.serializeGetJournalsBody(request),
       D.deserializeGetJournalsResponse,
-      false,
+      true,
       options,
     )).journalList;
   }
 
   async getFinancialJournal(request: T.Input<T.GetFinancialJournalRequest>, options?: string | MplusRequestOptions): Promise<T.GetFinancialJournalResponse> {
-    const bodyXml = S.serializeGetFinancialJournalBody(request);
     return this.call(
       'getFinancialJournal',
       'GetFinancialJournalResponse',
       'GetFinancialJournalResponse',
-      bodyXml,
+      () => S.serializeGetFinancialJournalBody(request),
       D.deserializeGetFinancialJournalResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getFinancialJournalByCashCount(request: T.Input<T.GetFinancialJournalByCashCountRequest>, options?: string | MplusRequestOptions): Promise<T.GetFinancialJournalResponse> {
-    const bodyXml = S.serializeGetFinancialJournalByCashCountBody(request);
     return this.call(
       'getFinancialJournalByCashCount',
       'GetFinancialJournalResponse',
       'GetFinancialJournalResponse',
-      bodyXml,
+      () => S.serializeGetFinancialJournalByCashCountBody(request),
       D.deserializeGetFinancialJournalResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getCashCountList(request: T.Input<T.GetCashCountListRequest>, options?: string | MplusRequestOptions): Promise<T.CashCount[]> {
-    const bodyXml = S.serializeGetCashCountListBody(request);
     return (await this.call(
       'getCashCountList',
       'GetCashCountListResponse',
       'GetCashCountListResponse',
-      bodyXml,
+      () => S.serializeGetCashCountListBody(request),
       D.deserializeGetCashCountListResponse,
-      false,
+      true,
       options,
     )).cashCountList;
   }
 
   async getCashDrawerBalancingList(request: T.Input<T.GetCashDrawerBalancingListRequest>, options?: string | MplusRequestOptions): Promise<T.CashDrawerBalancing[]> {
-    const bodyXml = S.serializeGetCashDrawerBalancingListBody(request);
     return (await this.call(
       'getCashDrawerBalancingList',
       'GetCashDrawerBalancingListResponse',
       'GetCashDrawerBalancingListResponse',
-      bodyXml,
+      () => S.serializeGetCashDrawerBalancingListBody(request),
       D.deserializeGetCashDrawerBalancingListResponse,
-      false,
+      true,
       options,
     )).cashDrawerBalancingList;
   }
@@ -1203,25 +1135,23 @@ export class MplusKassaClient {
   }
 
   async getTurnoverGroups(request: T.Input<T.GetTurnoverGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.TurnoverGroup[]> {
-    const bodyXml = S.serializeGetTurnoverGroupsBody(request);
     return (await this.call(
       'getTurnoverGroups',
       'GetTurnoverGroupsResponse',
       'GetTurnoverGroupsResponse',
-      bodyXml,
+      () => S.serializeGetTurnoverGroupsBody(request),
       D.deserializeGetTurnoverGroupsResponse,
-      false,
+      true,
       options,
     )).turnoverGroupList;
   }
 
   async updateTurnoverGroups(request: T.Input<T.UpdateTurnoverGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateTurnoverGroupsResult> {
-    const bodyXml = S.serializeUpdateTurnoverGroupsBody(request);
     return (await this.call(
       'updateTurnoverGroups',
       'UpdateTurnoverGroupsResponse',
       'UpdateTurnoverGroupsResponse',
-      bodyXml,
+      () => S.serializeUpdateTurnoverGroupsBody(request),
       D.deserializeUpdateTurnoverGroupsResponse,
       false,
       options,
@@ -1229,14 +1159,13 @@ export class MplusKassaClient {
   }
 
   async getProducts(request: T.Input<T.GetProductsRequest>, options?: string | MplusRequestOptions): Promise<T.Product[]> {
-    const bodyXml = S.serializeGetProductsBody(request);
     return (await this.call(
       'getProducts',
       'GetProductsResponse',
       'GetProductsResponse',
-      bodyXml,
+      () => S.serializeGetProductsBody(request),
       D.deserializeGetProductsResponse,
-      false,
+      true,
       options,
     )).productList;
   }
@@ -1251,12 +1180,11 @@ export class MplusKassaClient {
   }
 
   async createProduct(product: T.Input<T.Product>, options?: string | MplusRequestOptions): Promise<T.CreateProductResponse> {
-    const bodyXml = S.serializeCreateProductBody(product);
     return this.call(
       'createProduct',
       'CreateProductResponse',
       'CreateProductResponse',
-      bodyXml,
+      () => S.serializeCreateProductBody(product),
       D.deserializeCreateProductResponse,
       false,
       options,
@@ -1264,12 +1192,11 @@ export class MplusKassaClient {
   }
 
   async updateProduct(product: T.Input<T.Product>, options?: string | MplusRequestOptions): Promise<T.UpdateProductResponse> {
-    const bodyXml = S.serializeUpdateProductBody(product);
     return this.call(
       'updateProduct',
       'UpdateProductResponse',
       'UpdateProductResponse',
-      bodyXml,
+      () => S.serializeUpdateProductBody(product),
       D.deserializeUpdateProductResponse,
       false,
       options,
@@ -1278,40 +1205,37 @@ export class MplusKassaClient {
 
   /** retrieves all the variants of the specified article */
   async getArticleVariants(request: T.Input<T.GetArticleVariantsRequest>, options?: string | MplusRequestOptions): Promise<T.GetArticleVariantsResponse> {
-    const bodyXml = S.serializeGetArticleVariantsBody(request);
     return this.call(
       'getArticleVariants',
       'GetArticleVariantsResponse',
       'GetArticleVariantsResponse',
-      bodyXml,
+      () => S.serializeGetArticleVariantsBody(request),
       D.deserializeGetArticleVariantsResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** retrieves all the variants of the specified articles */
   async getArticlesVariants(request: T.Input<T.GetArticlesVariantsRequest>, options?: string | MplusRequestOptions): Promise<T.GetArticlesVariantsResponse> {
-    const bodyXml = S.serializeGetArticlesVariantsBody(request);
     return this.call(
       'getArticlesVariants',
       'GetArticlesVariantsResponse',
       'GetArticlesVariantsResponse',
-      bodyXml,
+      () => S.serializeGetArticlesVariantsBody(request),
       D.deserializeGetArticlesVariantsResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** adds a new variant to an article */
   async newArticleVariant(request: T.Input<T.NewArticleVariantRequest>, options?: string | MplusRequestOptions): Promise<T.NewArticleVariantResponse> {
-    const bodyXml = S.serializeNewArticleVariantBody(request);
     return this.call(
       'newArticleVariant',
       'NewArticleVariantResponse',
       'NewArticleVariantResponse',
-      bodyXml,
+      () => S.serializeNewArticleVariantBody(request),
       D.deserializeNewArticleVariantResponse,
       false,
       options,
@@ -1320,12 +1244,11 @@ export class MplusKassaClient {
 
   /** updates an existing variant */
   async updateArticleVariant(request: T.Input<T.UpdateArticleVariantRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateArticleVariantResponse> {
-    const bodyXml = S.serializeUpdateArticleVariantBody(request);
     return this.call(
       'updateArticleVariant',
       'UpdateArticleVariantResponse',
       'UpdateArticleVariantResponse',
-      bodyXml,
+      () => S.serializeUpdateArticleVariantBody(request),
       D.deserializeUpdateArticleVariantResponse,
       false,
       options,
@@ -1334,12 +1257,11 @@ export class MplusKassaClient {
 
   /** removes the specified variants */
   async deleteArticleVariants(request: T.Input<T.DeleteArticleVariantsRequest>, options?: string | MplusRequestOptions): Promise<T.DeleteArticleVariantsResult> {
-    const bodyXml = S.serializeDeleteArticleVariantsBody(request);
     return (await this.call(
       'deleteArticleVariants',
       'DeleteArticleVariantsResponse',
       'DeleteArticleVariantsResponse',
-      bodyXml,
+      () => S.serializeDeleteArticleVariantsBody(request),
       D.deserializeDeleteArticleVariantsResponse,
       false,
       options,
@@ -1347,51 +1269,47 @@ export class MplusKassaClient {
   }
 
   async getStock(request: T.Input<T.GetStockRequest>, options?: string | MplusRequestOptions): Promise<T.ArticleStock[] | undefined> {
-    const bodyXml = S.serializeGetStockBody(request);
     return (await this.call(
       'getStock',
       'GetStockResponse',
       'GetStockResponse',
-      bodyXml,
+      () => S.serializeGetStockBody(request),
       D.deserializeGetStockResponse,
-      false,
+      true,
       options,
     )).articleStocks;
   }
 
   async getStockHistory(request: T.Input<T.GetStockHistoryRequest>, options?: string | MplusRequestOptions): Promise<T.ArticleStockHistory[] | undefined> {
-    const bodyXml = S.serializeGetStockHistoryBody(request);
     return (await this.call(
       'getStockHistory',
       'GetStockHistoryResponse',
       'GetStockHistoryResponse',
-      bodyXml,
+      () => S.serializeGetStockHistoryBody(request),
       D.deserializeGetStockHistoryResponse,
-      false,
+      true,
       options,
     )).articleStockHistory;
   }
 
   async getStockHistoryV2(request: T.Input<T.GetStockHistoryV2Request>, options?: string | MplusRequestOptions): Promise<T.ArticleStockHistory[] | undefined> {
-    const bodyXml = S.serializeGetStockHistoryV2Body(request);
     return (await this.call(
       'getStockHistoryV2',
       'GetStockHistoryResponse',
       'GetStockHistoryResponse',
-      bodyXml,
+      () => S.serializeGetStockHistoryV2Body(request),
       D.deserializeGetStockHistoryResponse,
-      false,
+      true,
       options,
     )).articleStockHistory;
   }
 
   async updateStock(request: T.Input<T.UpdateStockRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateStockResponse> {
-    const bodyXml = S.serializeUpdateStockBody(request);
     return this.call(
       'updateStock',
       'UpdateStockResponse',
       'UpdateStockResponse',
-      bodyXml,
+      () => S.serializeUpdateStockBody(request),
       D.deserializeUpdateStockResponse,
       false,
       options,
@@ -1399,12 +1317,11 @@ export class MplusKassaClient {
   }
 
   async setStock(request: T.Input<T.SetStockRequest>, options?: string | MplusRequestOptions): Promise<T.SetStockResponse> {
-    const bodyXml = S.serializeSetStockBody(request);
     return this.call(
       'setStock',
       'SetStockResponse',
       'SetStockResponse',
-      bodyXml,
+      () => S.serializeSetStockBody(request),
       D.deserializeSetStockResponse,
       false,
       options,
@@ -1412,14 +1329,13 @@ export class MplusKassaClient {
   }
 
   async getArticleGroups(request: T.Input<T.GetArticleGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.ArticleGroup[]> {
-    const bodyXml = S.serializeGetArticleGroupsBody(request);
     return (await this.call(
       'getArticleGroups',
       'GetArticleGroupsResponse',
       'GetArticleGroupsResponse',
-      bodyXml,
+      () => S.serializeGetArticleGroupsBody(request),
       D.deserializeGetArticleGroupsResponse,
-      false,
+      true,
       options,
     )).articleGroupList;
   }
@@ -1434,14 +1350,13 @@ export class MplusKassaClient {
   }
 
   async getArticleGroupChanges(request: T.Input<T.GetArticleGroupChangesRequest>, options?: string | MplusRequestOptions): Promise<T.ChangedArticleGroup[]> {
-    const bodyXml = S.serializeGetArticleGroupChangesBody(request);
     return (await this.call(
       'getArticleGroupChanges',
       'GetArticleGroupChangesResponse',
       'GetArticleGroupChangesResponse',
-      bodyXml,
+      () => S.serializeGetArticleGroupChangesBody(request),
       D.deserializeGetArticleGroupChangesResponse,
-      false,
+      true,
       options,
     )).changedArticleGroupList;
   }
@@ -1456,12 +1371,11 @@ export class MplusKassaClient {
   }
 
   async updateArticleGroup(request: T.Input<T.UpdateArticleGroupRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateArticleGroupResult> {
-    const bodyXml = S.serializeUpdateArticleGroupBody(request);
     return (await this.call(
       'updateArticleGroup',
       'UpdateArticleGroupResponse',
       'UpdateArticleGroupResponse',
-      bodyXml,
+      () => S.serializeUpdateArticleGroupBody(request),
       D.deserializeUpdateArticleGroupResponse,
       false,
       options,
@@ -1470,12 +1384,11 @@ export class MplusKassaClient {
 
   /** creates a new articlegroup aka webgroup */
   async newArticleGroup(request: T.Input<T.NewArticleGroupRequest>, options?: string | MplusRequestOptions): Promise<T.NewArticleGroupResponse> {
-    const bodyXml = S.serializeNewArticleGroupBody(request);
     return this.call(
       'newArticleGroup',
       'NewArticleGroupResponse',
       'NewArticleGroupResponse',
-      bodyXml,
+      () => S.serializeNewArticleGroupBody(request),
       D.deserializeNewArticleGroupResponse,
       false,
       options,
@@ -1484,12 +1397,11 @@ export class MplusKassaClient {
 
   /** delete a group and all its subgroups */
   async deleteArticleGroup(request: T.Input<T.DeleteArticleGroupRequest>, options?: string | MplusRequestOptions): Promise<T.DeleteArticleGroupResult> {
-    const bodyXml = S.serializeDeleteArticleGroupBody(request);
     return (await this.call(
       'deleteArticleGroup',
       'DeleteArticleGroupResponse',
       'DeleteArticleGroupResponse',
-      bodyXml,
+      () => S.serializeDeleteArticleGroupBody(request),
       D.deserializeDeleteArticleGroupResponse,
       false,
       options,
@@ -1497,12 +1409,11 @@ export class MplusKassaClient {
   }
 
   async addProductsToArticleGroup(request: T.Input<T.AddProductsToArticleGroupRequest>, options?: string | MplusRequestOptions): Promise<T.AddProductsToArticleGroupResult> {
-    const bodyXml = S.serializeAddProductsToArticleGroupBody(request);
     return (await this.call(
       'addProductsToArticleGroup',
       'AddProductsToArticleGroupResponse',
       'AddProductsToArticleGroupResponse',
-      bodyXml,
+      () => S.serializeAddProductsToArticleGroupBody(request),
       D.deserializeAddProductsToArticleGroupResponse,
       false,
       options,
@@ -1510,12 +1421,11 @@ export class MplusKassaClient {
   }
 
   async replaceProductsOfArticleGroup(request: T.Input<T.ReplaceProductsOfArticleGroupRequest>, options?: string | MplusRequestOptions): Promise<T.ReplaceProductsOfArticleGroupResult> {
-    const bodyXml = S.serializeReplaceProductsOfArticleGroupBody(request);
     return (await this.call(
       'replaceProductsOfArticleGroup',
       'ReplaceProductsOfArticleGroupResponse',
       'ReplaceProductsOfArticleGroupResponse',
-      bodyXml,
+      () => S.serializeReplaceProductsOfArticleGroupBody(request),
       D.deserializeReplaceProductsOfArticleGroupResponse,
       false,
       options,
@@ -1523,12 +1433,11 @@ export class MplusKassaClient {
   }
 
   async deleteProductsFromArticleGroup(request: T.Input<T.DeleteProductsFromArticleGroupRequest>, options?: string | MplusRequestOptions): Promise<T.DeleteProductsFromArticleGroupResult> {
-    const bodyXml = S.serializeDeleteProductsFromArticleGroupBody(request);
     return (await this.call(
       'deleteProductsFromArticleGroup',
       'DeleteProductsFromArticleGroupResponse',
       'DeleteProductsFromArticleGroupResponse',
-      bodyXml,
+      () => S.serializeDeleteProductsFromArticleGroupBody(request),
       D.deserializeDeleteProductsFromArticleGroupResponse,
       false,
       options,
@@ -1536,12 +1445,11 @@ export class MplusKassaClient {
   }
 
   async sendMessage(request: T.Input<T.SendMessageRequest>, options?: string | MplusRequestOptions): Promise<boolean> {
-    const bodyXml = S.serializeSendMessageBody(request);
     return (await this.call(
       'sendMessage',
       'sendMessageResponse',
       'sendMessageResponse',
-      bodyXml,
+      () => S.serializeSendMessageBody(request),
       D.deserializesendMessageResponse,
       false,
       options,
@@ -1549,40 +1457,37 @@ export class MplusKassaClient {
   }
 
   async getMessages(request: T.Input<T.GetMessagesRequest>, options?: string | MplusRequestOptions): Promise<T.Message[]> {
-    const bodyXml = S.serializeGetMessagesBody(request);
     return (await this.call(
       'getMessages',
       'GetMessagesResponse',
       'GetMessagesResponse',
-      bodyXml,
+      () => S.serializeGetMessagesBody(request),
       D.deserializeGetMessagesResponse,
-      false,
+      true,
       options,
     )).messageList;
   }
 
   async getShifts(request: T.Input<T.GetShiftsRequest>, options?: string | MplusRequestOptions): Promise<T.Shift[]> {
-    const bodyXml = S.serializeGetShiftsBody(request);
     return (await this.call(
       'getShifts',
       'GetShiftsResponse',
       'GetShiftsResponse',
-      bodyXml,
+      () => S.serializeGetShiftsBody(request),
       D.deserializeGetShiftsResponse,
-      false,
+      true,
       options,
     )).shiftList;
   }
 
   async getPurchaseOrders(request: T.Input<T.GetPurchaseOrdersRequest>, options?: string | MplusRequestOptions): Promise<T.PurchaseOrder[]> {
-    const bodyXml = S.serializeGetPurchaseOrdersBody(request);
     return (await this.call(
       'getPurchaseOrders',
       'GetPurchaseOrdersResponse',
       'GetPurchaseOrdersResponse',
-      bodyXml,
+      () => S.serializeGetPurchaseOrdersBody(request),
       D.deserializeGetPurchaseOrdersResponse,
-      false,
+      true,
       options,
     )).purchaseOrderList;
   }
@@ -1597,12 +1502,11 @@ export class MplusKassaClient {
   }
 
   async savePurchaseOrder(purchaseOrder?: T.Input<T.PurchaseOrder>, options?: string | MplusRequestOptions): Promise<T.SavePurchaseOrderResponse> {
-    const bodyXml = S.serializeSavePurchaseOrderBody(purchaseOrder);
     return this.call(
       'savePurchaseOrder',
       'SavePurchaseOrderResponse',
       'SavePurchaseOrderResponse',
-      bodyXml,
+      () => S.serializeSavePurchaseOrderBody(purchaseOrder),
       D.deserializeSavePurchaseOrderResponse,
       false,
       options,
@@ -1610,14 +1514,13 @@ export class MplusKassaClient {
   }
 
   async getPurchaseOrdersV2(request: T.Input<T.GetPurchaseOrdersV2Request>, options?: string | MplusRequestOptions): Promise<T.PurchaseOrderV2[]> {
-    const bodyXml = S.serializeGetPurchaseOrdersV2Body(request);
     return (await this.call(
       'getPurchaseOrdersV2',
       'GetPurchaseOrdersV2Response',
       'GetPurchaseOrdersV2Response',
-      bodyXml,
+      () => S.serializeGetPurchaseOrdersV2Body(request),
       D.deserializeGetPurchaseOrdersV2Response,
-      false,
+      true,
       options,
     )).purchaseOrderList;
   }
@@ -1632,12 +1535,11 @@ export class MplusKassaClient {
   }
 
   async savePurchaseOrderV2(request: T.Input<T.SavePurchaseOrderV2Request>, options?: string | MplusRequestOptions): Promise<T.SavePurchaseOrderV2Response> {
-    const bodyXml = S.serializeSavePurchaseOrderV2Body(request);
     return this.call(
       'savePurchaseOrderV2',
       'SavePurchaseOrderV2Response',
       'SavePurchaseOrderV2Response',
-      bodyXml,
+      () => S.serializeSavePurchaseOrderV2Body(request),
       D.deserializeSavePurchaseOrderV2Response,
       false,
       options,
@@ -1645,14 +1547,13 @@ export class MplusKassaClient {
   }
 
   async getPurchaseDeliveries(request: T.Input<T.GetPurchaseDeliveriesRequest>, options?: string | MplusRequestOptions): Promise<T.PurchaseDelivery[]> {
-    const bodyXml = S.serializeGetPurchaseDeliveriesBody(request);
     return (await this.call(
       'getPurchaseDeliveries',
       'GetPurchaseDeliveriesResponse',
       'GetPurchaseDeliveriesResponse',
-      bodyXml,
+      () => S.serializeGetPurchaseDeliveriesBody(request),
       D.deserializeGetPurchaseDeliveriesResponse,
-      false,
+      true,
       options,
     )).purchaseDeliveryList;
   }
@@ -1667,12 +1568,11 @@ export class MplusKassaClient {
   }
 
   async savePurchaseDelivery(purchaseDelivery?: T.Input<T.PurchaseDelivery>, options?: string | MplusRequestOptions): Promise<T.SavePurchaseDeliveryResponse> {
-    const bodyXml = S.serializeSavePurchaseDeliveryBody(purchaseDelivery);
     return this.call(
       'savePurchaseDelivery',
       'SavePurchaseDeliveryResponse',
       'SavePurchaseDeliveryResponse',
-      bodyXml,
+      () => S.serializeSavePurchaseDeliveryBody(purchaseDelivery),
       D.deserializeSavePurchaseDeliveryResponse,
       false,
       options,
@@ -1680,14 +1580,13 @@ export class MplusKassaClient {
   }
 
   async getPurchaseDeliveriesV2(request: T.Input<T.GetPurchaseDeliveriesV2Request>, options?: string | MplusRequestOptions): Promise<T.PurchaseDeliveryV2[]> {
-    const bodyXml = S.serializeGetPurchaseDeliveriesV2Body(request);
     return (await this.call(
       'getPurchaseDeliveriesV2',
       'GetPurchaseDeliveriesV2Response',
       'GetPurchaseDeliveriesV2Response',
-      bodyXml,
+      () => S.serializeGetPurchaseDeliveriesV2Body(request),
       D.deserializeGetPurchaseDeliveriesV2Response,
-      false,
+      true,
       options,
     )).purchaseDeliveryList;
   }
@@ -1702,12 +1601,11 @@ export class MplusKassaClient {
   }
 
   async savePurchaseDeliveryV2(request: T.Input<T.SavePurchaseDeliveryV2Request>, options?: string | MplusRequestOptions): Promise<T.SavePurchaseDeliveryV2Response> {
-    const bodyXml = S.serializeSavePurchaseDeliveryV2Body(request);
     return this.call(
       'savePurchaseDeliveryV2',
       'SavePurchaseDeliveryV2Response',
       'SavePurchaseDeliveryV2Response',
-      bodyXml,
+      () => S.serializeSavePurchaseDeliveryV2Body(request),
       D.deserializeSavePurchaseDeliveryV2Response,
       false,
       options,
@@ -1715,12 +1613,11 @@ export class MplusKassaClient {
   }
 
   async encryptString(request: T.Input<T.EncryptStringRequest>, options?: string | MplusRequestOptions): Promise<string> {
-    const bodyXml = S.serializeEncryptStringBody(request);
     return (await this.call(
       'encryptString',
       'EncryptStringResponse',
       'EncryptStringResponse',
-      bodyXml,
+      () => S.serializeEncryptStringBody(request),
       D.deserializeEncryptStringResponse,
       false,
       options,
@@ -1728,25 +1625,23 @@ export class MplusKassaClient {
   }
 
   async getArticleCardLayout(request: T.Input<T.GetArticleCardLayoutRequest>, options?: string | MplusRequestOptions): Promise<T.CardLayoutField[]> {
-    const bodyXml = S.serializeGetArticleCardLayoutBody(request);
     return (await this.call(
       'getArticleCardLayout',
       'GetArticleCardLayoutResponse',
       'GetArticleCardLayoutResponse',
-      bodyXml,
+      () => S.serializeGetArticleCardLayoutBody(request),
       D.deserializeGetArticleCardLayoutResponse,
-      false,
+      true,
       options,
     )).cardLayoutFieldList;
   }
 
   async updateArticleCardLayout(request: T.Input<T.UpdateArticleCardLayoutRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateArticleCardLayoutResponse> {
-    const bodyXml = S.serializeUpdateArticleCardLayoutBody(request);
     return this.call(
       'updateArticleCardLayout',
       'UpdateArticleCardLayoutResponse',
       'UpdateArticleCardLayoutResponse',
-      bodyXml,
+      () => S.serializeUpdateArticleCardLayoutBody(request),
       D.deserializeUpdateArticleCardLayoutResponse,
       false,
       options,
@@ -1754,39 +1649,36 @@ export class MplusKassaClient {
   }
 
   async getRetailSpaceRental(request: T.Input<T.GetRetailSpaceRentalRequest>, options?: string | MplusRequestOptions): Promise<T.GetRetailSpaceRentalResponse> {
-    const bodyXml = S.serializeGetRetailSpaceRentalBody(request);
     return this.call(
       'getRetailSpaceRental',
       'GetRetailSpaceRentalResponse',
       'GetRetailSpaceRentalResponse',
-      bodyXml,
+      () => S.serializeGetRetailSpaceRentalBody(request),
       D.deserializeGetRetailSpaceRentalResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getRetailSpaceRentals(request: T.Input<T.GetRetailSpaceRentalsRequest>, options?: string | MplusRequestOptions): Promise<T.RetailSpaceRental[]> {
-    const bodyXml = S.serializeGetRetailSpaceRentalsBody(request);
     return (await this.call(
       'getRetailSpaceRentals',
       'GetRetailSpaceRentalsResponse',
       'GetRetailSpaceRentalsResponse',
-      bodyXml,
+      () => S.serializeGetRetailSpaceRentalsBody(request),
       D.deserializeGetRetailSpaceRentalsResponse,
-      false,
+      true,
       options,
     )).retailSpaceRentalList;
   }
 
   /** searches in the database for an electronic id */
   async EidSearch(request: T.Input<T.EidSearchRequest>, options?: string | MplusRequestOptions): Promise<T.EidSearchResponse> {
-    const bodyXml = S.serializeEidSearchBody(request);
     return this.call(
       'EidSearch',
       'EidSearchResponse',
       'EidSearchResponse',
-      bodyXml,
+      () => S.serializeEidSearchBody(request),
       D.deserializeEidSearchResponse,
       false,
       options,
@@ -1795,39 +1687,36 @@ export class MplusKassaClient {
 
   /** Special `selectFieldNameList` fields can be found here: https://mpluskassa.support/en/#/public/f841b556-49b5-40d1-b520-8dee66c33279 */
   async getOverview(request: T.Input<T.OverviewRequest>, options?: string | MplusRequestOptions): Promise<T.OverviewResponse> {
-    const bodyXml = S.serializeGetOverviewBody(request);
     return this.call(
       'getOverview',
       'OverviewResponse',
       'OverviewResponse',
-      bodyXml,
+      () => S.serializeGetOverviewBody(request),
       D.deserializeOverviewResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** Special fields which this call doesn't return can be found here: https://mpluskassa.support/en/#/public/f841b556-49b5-40d1-b520-8dee66c33279 */
   async getOverviewFields(request: T.Input<T.GetOverviewFieldsRequest>, options?: string | MplusRequestOptions): Promise<T.GetOverviewFieldsResponse> {
-    const bodyXml = S.serializeGetOverviewFieldsBody(request);
     return this.call(
       'getOverviewFields',
       'GetOverviewFieldsResponse',
       'GetOverviewFieldsResponse',
-      bodyXml,
+      () => S.serializeGetOverviewFieldsBody(request),
       D.deserializeGetOverviewFieldsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async updateBatch(request: T.Input<T.UpdateBatchRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateBatchResponse> {
-    const bodyXml = S.serializeUpdateBatchBody(request);
     return this.call(
       'updateBatch',
       'UpdateBatchResponse',
       'UpdateBatchResponse',
-      bodyXml,
+      () => S.serializeUpdateBatchBody(request),
       D.deserializeUpdateBatchResponse,
       false,
       options,
@@ -1835,12 +1724,11 @@ export class MplusKassaClient {
   }
 
   async print(request: T.Input<T.PrintRequest>, options?: string | MplusRequestOptions): Promise<T.PrintResponse> {
-    const bodyXml = S.serializePrintBody(request);
     return this.call(
       'print',
       'PrintResponse',
       'PrintResponse',
-      bodyXml,
+      () => S.serializePrintBody(request),
       D.deserializePrintResponse,
       false,
       options,
@@ -1848,25 +1736,23 @@ export class MplusKassaClient {
   }
 
   async getKitchenTickets(request: T.Input<T.GetKitchenTicketsRequest>, options?: string | MplusRequestOptions): Promise<T.GetKitchenTicketsResponse> {
-    const bodyXml = S.serializeGetKitchenTicketsBody(request);
     return this.call(
       'getKitchenTickets',
       'GetKitchenTicketsResponse',
       'GetKitchenTicketsResponse',
-      bodyXml,
+      () => S.serializeGetKitchenTicketsBody(request),
       D.deserializeGetKitchenTicketsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async saveStockCorrections(request: T.Input<T.SaveStockCorrectionsRequest>, options?: string | MplusRequestOptions): Promise<T.SaveStockCorrectionsResponse> {
-    const bodyXml = S.serializeSaveStockCorrectionsBody(request);
     return this.call(
       'saveStockCorrections',
       'SaveStockCorrectionsResponse',
       'SaveStockCorrectionsResponse',
-      bodyXml,
+      () => S.serializeSaveStockCorrectionsBody(request),
       D.deserializeSaveStockCorrectionsResponse,
       false,
       options,
@@ -1875,25 +1761,23 @@ export class MplusKassaClient {
 
   /** returns the contents of the purchase book for the specified branch. The purchase book is a list of articles you wish to purchase. */
   async getPurchaseBook(request: T.Input<T.GetPurchaseBookRequest>, options?: string | MplusRequestOptions): Promise<T.GetPurchaseBookResponse> {
-    const bodyXml = S.serializeGetPurchaseBookBody(request);
     return this.call(
       'getPurchaseBook',
       'GetPurchaseBookResponse',
       'GetPurchaseBookResponse',
-      bodyXml,
+      () => S.serializeGetPurchaseBookBody(request),
       D.deserializeGetPurchaseBookResponse,
-      false,
+      true,
       options,
     );
   }
 
   async savePurchaseBook(request: T.Input<T.PurchaseBook>, options?: string | MplusRequestOptions): Promise<T.SavePurchaseBookResponse> {
-    const bodyXml = S.serializeSavePurchaseBookBody(request);
     return this.call(
       'savePurchaseBook',
       'SavePurchaseBookResponse',
       'SavePurchaseBookResponse',
-      bodyXml,
+      () => S.serializeSavePurchaseBookBody(request),
       D.deserializeSavePurchaseBookResponse,
       false,
       options,
@@ -1901,12 +1785,11 @@ export class MplusKassaClient {
   }
 
   async addToPurchaseBook(request: T.Input<T.AddToPurchaseBookRequest>, options?: string | MplusRequestOptions): Promise<T.AddToPurchaseBookResponse> {
-    const bodyXml = S.serializeAddToPurchaseBookBody(request);
     return this.call(
       'addToPurchaseBook',
       'AddToPurchaseBookResponse',
       'AddToPurchaseBookResponse',
-      bodyXml,
+      () => S.serializeAddToPurchaseBookBody(request),
       D.deserializeAddToPurchaseBookResponse,
       false,
       options,
@@ -1914,40 +1797,37 @@ export class MplusKassaClient {
   }
 
   async getStockCorrections(request: T.Input<T.GetStockCorrectionsRequest>, options?: string | MplusRequestOptions): Promise<T.StockCorrectionV2[]> {
-    const bodyXml = S.serializeGetStockCorrectionsBody(request);
     return (await this.call(
       'getStockCorrections',
       'GetStockCorrectionsResponse',
       'GetStockCorrectionsResponse',
-      bodyXml,
+      () => S.serializeGetStockCorrectionsBody(request),
       D.deserializeGetStockCorrectionsResponse,
-      false,
+      true,
       options,
     )).stockCorrectionList;
   }
 
   /** DEPRECATED use getNutritionalCharacteristics with param nutritionalCharacteristicsType = NUTRITIONAL-TYPE-PRODUCT */
   async getArticlesNutritionalCharacteristics(request: T.Input<T.GetArticlesNutritionalCharacteristicsRequest>, options?: string | MplusRequestOptions): Promise<T.GetArticlesNutritionalCharacteristicsResponse> {
-    const bodyXml = S.serializeGetArticlesNutritionalCharacteristicsBody(request);
     return this.call(
       'getArticlesNutritionalCharacteristics',
       'GetArticlesNutritionalCharacteristicsResponse',
       'GetArticlesNutritionalCharacteristicsResponse',
-      bodyXml,
+      () => S.serializeGetArticlesNutritionalCharacteristicsBody(request),
       D.deserializeGetArticlesNutritionalCharacteristicsResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** DEPRECATED use ns__updateNutritionalCharacteristics with param nutritionalCharacteristicsType = NUTRITIONAL-TYPE-PRODUCT */
   async updateArticleNutritionalCharacteristics(request: T.Input<T.UpdateArticleNutritionalCharacteristicsRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateArticleNutritionalCharacteristicsResponse> {
-    const bodyXml = S.serializeUpdateArticleNutritionalCharacteristicsBody(request);
     return this.call(
       'updateArticleNutritionalCharacteristics',
       'UpdateArticleNutritionalCharacteristicsResponse',
       'UpdateArticleNutritionalCharacteristicsResponse',
-      bodyXml,
+      () => S.serializeUpdateArticleNutritionalCharacteristicsBody(request),
       D.deserializeUpdateArticleNutritionalCharacteristicsResponse,
       false,
       options,
@@ -1956,25 +1836,23 @@ export class MplusKassaClient {
 
   /** als er geen syncMarker gezet wordt in de request wordt alle aanwezige groepen geretourneerd. Met een syncMarker wordt er ingelezen op basis van syncMarker en limit en worden ook verwijdere groepen geretourneerd tbv syncs. */
   async getPreparationMethodGroups(request: T.Input<T.GetPreparationMethodGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.GetPreparationMethodGroupsResponse> {
-    const bodyXml = S.serializeGetPreparationMethodGroupsBody(request);
     return this.call(
       'getPreparationMethodGroups',
       'GetPreparationMethodGroupsResponse',
       'GetPreparationMethodGroupsResponse',
-      bodyXml,
+      () => S.serializeGetPreparationMethodGroupsBody(request),
       D.deserializeGetPreparationMethodGroupsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async deletePreparationMethodGroup(request: T.Input<T.DeletePreparationMethodGroupRequest>, options?: string | MplusRequestOptions): Promise<T.DeletePreparationMethodGroupResponse> {
-    const bodyXml = S.serializeDeletePreparationMethodGroupBody(request);
     return this.call(
       'deletePreparationMethodGroup',
       'DeletePreparationMethodGroupResponse',
       'DeletePreparationMethodGroupResponse',
-      bodyXml,
+      () => S.serializeDeletePreparationMethodGroupBody(request),
       D.deserializeDeletePreparationMethodGroupResponse,
       false,
       options,
@@ -1982,25 +1860,23 @@ export class MplusKassaClient {
   }
 
   async getArticlesPreparationMethodGroups(request: T.Input<T.GetArticlesPreparationMethodGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.GetArticlesPreparationMethodGroupsResponse> {
-    const bodyXml = S.serializeGetArticlesPreparationMethodGroupsBody(request);
     return this.call(
       'getArticlesPreparationMethodGroups',
       'GetArticlesPreparationMethodGroupsResponse',
       'GetArticlesPreparationMethodGroupsResponse',
-      bodyXml,
+      () => S.serializeGetArticlesPreparationMethodGroupsBody(request),
       D.deserializeGetArticlesPreparationMethodGroupsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async updateArticlePreparationMethodGroups(request: T.Input<T.UpdateArticlePreparationMethodGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateArticlePreparationMethodGroupsResponse> {
-    const bodyXml = S.serializeUpdateArticlePreparationMethodGroupsBody(request);
     return this.call(
       'updateArticlePreparationMethodGroups',
       'UpdateArticlePreparationMethodGroupsResponse',
       'UpdateArticlePreparationMethodGroupsResponse',
-      bodyXml,
+      () => S.serializeUpdateArticlePreparationMethodGroupsBody(request),
       D.deserializeUpdateArticlePreparationMethodGroupsResponse,
       false,
       options,
@@ -2010,12 +1886,11 @@ export class MplusKassaClient {
   /** Accepts a table and a combination of order lines and payments and processes them. When submitting lines, it creates or updates (i.e. appending the lines) the table order automatically. When submitting payments, it creates a receipt automatically or does a prepayment on the order if the payment amount does not match the remaining amount. Has idempotency support to ensure only-once execution. */
   async placeTableOrder(request: T.Input<T.PlaceTableOrderReq>, options?: string | MplusRequestOptions): Promise<T.PlaceTableOrderResp> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializePlaceTableOrderBody(request);
     return this.call(
       'placeTableOrder',
       'PlaceTableOrderResp',
       'PlaceTableOrderResp',
-      bodyXml,
+      () => S.serializePlaceTableOrderBody(request),
       D.deserializePlaceTableOrderResp,
       true,
       options,
@@ -2024,38 +1899,35 @@ export class MplusKassaClient {
 
   /** Retrieves the current tap totals */
   async getTapTickTotals(request: T.Input<T.TapTickTotalsRequest>, options?: string | MplusRequestOptions): Promise<T.BranchTapTickTotals[] | undefined> {
-    const bodyXml = S.serializeGetTapTickTotalsBody(request);
     return (await this.call(
       'getTapTickTotals',
       'TapTickTotalsResponse',
       'TapTickTotalsResponse',
-      bodyXml,
+      () => S.serializeGetTapTickTotalsBody(request),
       D.deserializeTapTickTotalsResponse,
-      false,
+      true,
       options,
     )).branchTotals;
   }
 
   async getTapTickHistory(request: T.Input<T.TapTickHistoryRequest>, options?: string | MplusRequestOptions): Promise<T.TapTickHistory[] | undefined> {
-    const bodyXml = S.serializeGetTapTickHistoryBody(request);
     return (await this.call(
       'getTapTickHistory',
       'TapTickHistoryResponse',
       'TapTickHistoryResponse',
-      bodyXml,
+      () => S.serializeGetTapTickHistoryBody(request),
       D.deserializeTapTickHistoryResponse,
-      false,
+      true,
       options,
     )).records;
   }
 
   async findRelationV2(request: T.Input<T.FindRelationV2Request>, options?: string | MplusRequestOptions): Promise<T.FindRelationV2Response> {
-    const bodyXml = S.serializeFindRelationV2Body(request);
     return this.call(
       'findRelationV2',
       'FindRelationV2Response',
       'FindRelationV2Response',
-      bodyXml,
+      () => S.serializeFindRelationV2Body(request),
       D.deserializeFindRelationV2Response,
       false,
       options,
@@ -2064,40 +1936,37 @@ export class MplusKassaClient {
 
   /** Returns the main records for the todolists matching the filters (note that entries won't be filled). */
   async getTodoLists(request: T.Input<T.GetTodoListsRequest>, options?: string | MplusRequestOptions): Promise<T.TodoList[] | undefined> {
-    const bodyXml = S.serializeGetTodoListsBody(request);
     return (await this.call(
       'getTodoLists',
       'GetTodoListsResponse',
       'GetTodoListsResponse',
-      bodyXml,
+      () => S.serializeGetTodoListsBody(request),
       D.deserializeGetTodoListsResponse,
-      false,
+      true,
       options,
     )).todoLists;
   }
 
   /** Retrieves the single todolist identified by id */
   async getTodoList(id: number, options?: string | MplusRequestOptions): Promise<T.TodoList> {
-    const bodyXml = S.serializeGetTodoListBody(id);
     return this.call(
       'getTodoList',
       'TodoList',
       'TodoList',
-      bodyXml,
+      () => S.serializeGetTodoListBody(id),
       D.deserializeTodoList,
-      false,
+      true,
       options,
     );
   }
 
   /** Creates a new todolist and return its id. */
   async createTodoList(request: T.Input<T.CreateTodoListRequest>, options?: string | MplusRequestOptions): Promise<number> {
-    const bodyXml = S.serializeCreateTodoListBody(request);
     return (await this.call(
       'createTodoList',
       'CreateTodoListResponse',
       'CreateTodoListResponse',
-      bodyXml,
+      () => S.serializeCreateTodoListBody(request),
       D.deserializeCreateTodoListResponse,
       false,
       options,
@@ -2106,12 +1975,11 @@ export class MplusKassaClient {
 
   /** Overwrites the existing todolist with the supplied data. Fields not set do not change. All errors are reported as soapfaults. */
   async saveTodoList(request: T.Input<T.SaveTodoListRequest>, options?: string | MplusRequestOptions): Promise<T.Struct1 | undefined> {
-    const bodyXml = S.serializeSaveTodoListBody(request);
     return (await this.call(
       'saveTodoList',
       'saveTodoListResponse',
       'saveTodoListResponse',
-      bodyXml,
+      () => S.serializeSaveTodoListBody(request),
       D.deserializesaveTodoListResponse,
       false,
       options,
@@ -2121,12 +1989,11 @@ export class MplusKassaClient {
   /** Idempotently creates or updates a todolist. Fields not set do not change. */
   async saveTodoListV2(request: T.Input<T.SaveTodoListV2Request>, options?: string | MplusRequestOptions): Promise<T.SaveTodoListV2Response> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeSaveTodoListV2Body(request);
     return this.call(
       'saveTodoListV2',
       'SaveTodoListV2Response',
       'SaveTodoListV2Response',
-      bodyXml,
+      () => S.serializeSaveTodoListV2Body(request),
       D.deserializeSaveTodoListV2Response,
       true,
       options,
@@ -2135,12 +2002,11 @@ export class MplusKassaClient {
 
   /** Add the records to the existing todolist. All errors are reported as soapfaults. */
   async addToTodoList(request: T.Input<T.AddToTodoListRequest>, options?: string | MplusRequestOptions): Promise<T.Struct2 | undefined> {
-    const bodyXml = S.serializeAddToTodoListBody(request);
     return (await this.call(
       'addToTodoList',
       'addToTodoListResponse',
       'addToTodoListResponse',
-      bodyXml,
+      () => S.serializeAddToTodoListBody(request),
       D.deserializeaddToTodoListResponse,
       false,
       options,
@@ -2149,12 +2015,11 @@ export class MplusKassaClient {
 
   /** Removes the specified todolist. All errors are reported as soapfaults. */
   async removeTodoList(id: number, options?: string | MplusRequestOptions): Promise<T.Struct3 | undefined> {
-    const bodyXml = S.serializeRemoveTodoListBody(id);
     return (await this.call(
       'removeTodoList',
       'removeTodoListResponse',
       'removeTodoListResponse',
-      bodyXml,
+      () => S.serializeRemoveTodoListBody(id),
       D.deserializeremoveTodoListResponse,
       false,
       options,
@@ -2163,26 +2028,24 @@ export class MplusKassaClient {
 
   /** returns a list of available filterprofiles */
   async getFilterProfiles(request: T.Input<T.GetFilterProfilesRequest>, options?: string | MplusRequestOptions): Promise<T.FilterProfile[] | undefined> {
-    const bodyXml = S.serializeGetFilterProfilesBody(request);
     return (await this.call(
       'getFilterProfiles',
       'GetFilterProfilesResponse',
       'GetFilterProfilesResponse',
-      bodyXml,
+      () => S.serializeGetFilterProfilesBody(request),
       D.deserializeGetFilterProfilesResponse,
-      false,
+      true,
       options,
     )).filterProfiles;
   }
 
   /** use to save or update a preparation method group */
   async savePreparationMethodGroup(request: T.Input<T.SavePreparationMethodGroupRequest>, options?: string | MplusRequestOptions): Promise<T.SavePreparationMethodGroupResponse> {
-    const bodyXml = S.serializeSavePreparationMethodGroupBody(request);
     return this.call(
       'savePreparationMethodGroup',
       'SavePreparationMethodGroupResponse',
       'SavePreparationMethodGroupResponse',
-      bodyXml,
+      () => S.serializeSavePreparationMethodGroupBody(request),
       D.deserializeSavePreparationMethodGroupResponse,
       false,
       options,
@@ -2191,25 +2054,23 @@ export class MplusKassaClient {
 
   /** haalt de voedingskenmerken op op basis van een lijst van kaartnummers of op basis van syncMarker. Bij gebruik van syncMarker wordt voor elke kaart de complete lijst geretourneerd. Deze kan minder elementen bevatten dan voorheen dus de gehele lijst van de kaart vervangen in een sync zodat er niet verwijderde elementen blijven staan. */
   async getNutritionalCharacteristics(request: T.Input<T.GetNutritionalCharacteristicsRequest>, options?: string | MplusRequestOptions): Promise<T.GetNutritionalCharacteristicsResponse> {
-    const bodyXml = S.serializeGetNutritionalCharacteristicsBody(request);
     return this.call(
       'getNutritionalCharacteristics',
       'GetNutritionalCharacteristicsResponse',
       'GetNutritionalCharacteristicsResponse',
-      bodyXml,
+      () => S.serializeGetNutritionalCharacteristicsBody(request),
       D.deserializeGetNutritionalCharacteristicsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async updateNutritionalCharacteristics(request: T.Input<T.UpdateNutritionalCharacteristicsRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateNutritionalCharacteristicsResponse> {
-    const bodyXml = S.serializeUpdateNutritionalCharacteristicsBody(request);
     return this.call(
       'updateNutritionalCharacteristics',
       'UpdateNutritionalCharacteristicsResponse',
       'UpdateNutritionalCharacteristicsResponse',
-      bodyXml,
+      () => S.serializeUpdateNutritionalCharacteristicsBody(request),
       D.deserializeUpdateNutritionalCharacteristicsResponse,
       false,
       options,
@@ -2218,12 +2079,11 @@ export class MplusKassaClient {
 
   /** (beta details including input and output may change) Returns pricing including rebates and promotions bases on quantities. */
   async determinePricing(request: T.Input<T.DeterminePricingRequest>, options?: string | MplusRequestOptions): Promise<T.DeterminePricingResponse> {
-    const bodyXml = S.serializeDeterminePricingBody(request);
     return this.call(
       'determinePricing',
       'DeterminePricingResponse',
       'DeterminePricingResponse',
-      bodyXml,
+      () => S.serializeDeterminePricingBody(request),
       D.deserializeDeterminePricingResponse,
       false,
       options,
@@ -2231,12 +2091,11 @@ export class MplusKassaClient {
   }
 
   async setRelationPresence(request: T.Input<T.SetRelationPresenceRequest>, options?: string | MplusRequestOptions): Promise<T.SetRelationPresenceResponse> {
-    const bodyXml = S.serializeSetRelationPresenceBody(request);
     return this.call(
       'setRelationPresence',
       'SetRelationPresenceResponse',
       'SetRelationPresenceResponse',
-      bodyXml,
+      () => S.serializeSetRelationPresenceBody(request),
       D.deserializeSetRelationPresenceResponse,
       false,
       options,
@@ -2244,38 +2103,35 @@ export class MplusKassaClient {
   }
 
   async getRelationPresence(request: T.Input<T.GetRelationPresenceRequest>, options?: string | MplusRequestOptions): Promise<T.GetRelationPresenceResponse> {
-    const bodyXml = S.serializeGetRelationPresenceBody(request);
     return this.call(
       'getRelationPresence',
       'GetRelationPresenceResponse',
       'GetRelationPresenceResponse',
-      bodyXml,
+      () => S.serializeGetRelationPresenceBody(request),
       D.deserializeGetRelationPresenceResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getArticleBranchDeviations(request: T.Input<T.GetArticleBranchDeviationsRequest>, options?: string | MplusRequestOptions): Promise<T.ArticleBranchDeviationLine[] | undefined> {
-    const bodyXml = S.serializeGetArticleBranchDeviationsBody(request);
     return (await this.call(
       'getArticleBranchDeviations',
       'GetArticleBranchDeviationsResponse',
       'GetArticleBranchDeviationsResponse',
-      bodyXml,
+      () => S.serializeGetArticleBranchDeviationsBody(request),
       D.deserializeGetArticleBranchDeviationsResponse,
-      false,
+      true,
       options,
     )).articleBranchDeviationLines;
   }
 
   async saveArticleBranchDeviations(request: T.Input<T.SaveArticleBranchDeviationsRequest>, options?: string | MplusRequestOptions): Promise<T.SaveArticleBranchDeviationsResponse> {
-    const bodyXml = S.serializeSaveArticleBranchDeviationsBody(request);
     return this.call(
       'saveArticleBranchDeviations',
       'SaveArticleBranchDeviationsResponse',
       'SaveArticleBranchDeviationsResponse',
-      bodyXml,
+      () => S.serializeSaveArticleBranchDeviationsBody(request),
       D.deserializeSaveArticleBranchDeviationsResponse,
       false,
       options,
@@ -2283,12 +2139,11 @@ export class MplusKassaClient {
   }
 
   async updateArticleNutrients(request: T.Input<T.UpdateArticleNutrientsRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateArticleNutrientsResponse> {
-    const bodyXml = S.serializeUpdateArticleNutrientsBody(request);
     return this.call(
       'updateArticleNutrients',
       'UpdateArticleNutrientsResponse',
       'UpdateArticleNutrientsResponse',
-      bodyXml,
+      () => S.serializeUpdateArticleNutrientsBody(request),
       D.deserializeUpdateArticleNutrientsResponse,
       false,
       options,
@@ -2296,12 +2151,11 @@ export class MplusKassaClient {
   }
 
   async updateArticleContractLines(request: T.Input<T.UpdateArticleContractLinesRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateArticleContractLinesResponse> {
-    const bodyXml = S.serializeUpdateArticleContractLinesBody(request);
     return this.call(
       'updateArticleContractLines',
       'UpdateArticleContractLinesResponse',
       'UpdateArticleContractLinesResponse',
-      bodyXml,
+      () => S.serializeUpdateArticleContractLinesBody(request),
       D.deserializeUpdateArticleContractLinesResponse,
       false,
       options,
@@ -2309,12 +2163,11 @@ export class MplusKassaClient {
   }
 
   async updateArticleDynamicMinMaxStock(request: T.Input<T.UpdateArticleDynamicMinMaxStockRequest>, options?: string | MplusRequestOptions): Promise<T.ArticleDynamicMinMaxStock[]> {
-    const bodyXml = S.serializeUpdateArticleDynamicMinMaxStockBody(request);
     return (await this.call(
       'updateArticleDynamicMinMaxStock',
       'UpdateArticleDynamicMinMaxStockResponse',
       'UpdateArticleDynamicMinMaxStockResponse',
-      bodyXml,
+      () => S.serializeUpdateArticleDynamicMinMaxStockBody(request),
       D.deserializeUpdateArticleDynamicMinMaxStockResponse,
       false,
       options,
@@ -2322,64 +2175,59 @@ export class MplusKassaClient {
   }
 
   async getArticleDynamicMinMaxStock(request: T.Input<T.GetArticleDynamicMinMaxStockRequest>, options?: string | MplusRequestOptions): Promise<T.ArticleDynamicMinMaxStock[]> {
-    const bodyXml = S.serializeGetArticleDynamicMinMaxStockBody(request);
     return (await this.call(
       'getArticleDynamicMinMaxStock',
       'GetArticleDynamicMinMaxStockResponse',
       'GetArticleDynamicMinMaxStockResponse',
-      bodyXml,
+      () => S.serializeGetArticleDynamicMinMaxStockBody(request),
       D.deserializeGetArticleDynamicMinMaxStockResponse,
-      false,
+      true,
       options,
     )).articleDynamicMinMaxStocks;
   }
 
   async getCardFilterOptions(request: T.Input<T.GetCardFilterOptionsRequest>, options?: string | MplusRequestOptions): Promise<T.GetCardFilterOptionsResponse> {
-    const bodyXml = S.serializeGetCardFilterOptionsBody(request);
     return this.call(
       'getCardFilterOptions',
       'GetCardFilterOptionsResponse',
       'GetCardFilterOptionsResponse',
-      bodyXml,
+      () => S.serializeGetCardFilterOptionsBody(request),
       D.deserializeGetCardFilterOptionsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getPlannedCycleCounts(request: T.Input<T.GetPlannedCycleCountsRequest>, options?: string | MplusRequestOptions): Promise<T.PlannedCycleCount[]> {
-    const bodyXml = S.serializeGetPlannedCycleCountsBody(request);
     return (await this.call(
       'getPlannedCycleCounts',
       'GetPlannedCycleCountsResponse',
       'GetPlannedCycleCountsResponse',
-      bodyXml,
+      () => S.serializeGetPlannedCycleCountsBody(request),
       D.deserializeGetPlannedCycleCountsResponse,
-      false,
+      true,
       options,
     )).plannedCycleCounts;
   }
 
   async getActiveCycleCount(request: T.Input<T.GetActiveCycleCountRequest>, options?: string | MplusRequestOptions): Promise<T.GetActiveCycleCountResponse> {
-    const bodyXml = S.serializeGetActiveCycleCountBody(request);
     return this.call(
       'getActiveCycleCount',
       'GetActiveCycleCountResponse',
       'GetActiveCycleCountResponse',
-      bodyXml,
+      () => S.serializeGetActiveCycleCountBody(request),
       D.deserializeGetActiveCycleCountResponse,
-      false,
+      true,
       options,
     );
   }
 
   async setArticleRecalled(request: T.Input<T.SetArticleRecalledRequest>, options?: string | MplusRequestOptions): Promise<T.SetArticleRecalledResponse> {
-    const bodyXml = S.serializeSetArticleRecalledBody(request);
     return this.call(
       'setArticleRecalled',
       'SetArticleRecalledResponse',
       'SetArticleRecalledResponse',
-      bodyXml,
+      () => S.serializeSetArticleRecalledBody(request),
       D.deserializeSetArticleRecalledResponse,
       false,
       options,
@@ -2387,26 +2235,24 @@ export class MplusKassaClient {
   }
 
   async getArticleComponents(request: T.Input<T.GetArticleComponentsRequest>, options?: string | MplusRequestOptions): Promise<T.ArticleComponent[]> {
-    const bodyXml = S.serializeGetArticleComponentsBody(request);
     return (await this.call(
       'getArticleComponents',
       'GetArticleComponentsResponse',
       'GetArticleComponentsResponse',
-      bodyXml,
+      () => S.serializeGetArticleComponentsBody(request),
       D.deserializeGetArticleComponentsResponse,
-      false,
+      true,
       options,
     )).articleComponents;
   }
 
   async saveArticleComponents(request: T.Input<T.SaveArticleComponentsRequest>, options?: string | MplusRequestOptions): Promise<T.SaveArticleComponentsResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeSaveArticleComponentsBody(request);
     return this.call(
       'saveArticleComponents',
       'SaveArticleComponentsResponse',
       'SaveArticleComponentsResponse',
-      bodyXml,
+      () => S.serializeSaveArticleComponentsBody(request),
       D.deserializeSaveArticleComponentsResponse,
       true,
       options,
@@ -2415,12 +2261,11 @@ export class MplusKassaClient {
 
   async startAutomaticDormantArticleCount(request: T.Input<T.StartAutomaticDormantArticleCountRequest>, options?: string | MplusRequestOptions): Promise<T.StartAutomaticDormantArticleCountResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeStartAutomaticDormantArticleCountBody(request);
     return this.call(
       'startAutomaticDormantArticleCount',
       'StartAutomaticDormantArticleCountResponse',
       'StartAutomaticDormantArticleCountResponse',
-      bodyXml,
+      () => S.serializeStartAutomaticDormantArticleCountBody(request),
       D.deserializeStartAutomaticDormantArticleCountResponse,
       true,
       options,
@@ -2429,12 +2274,11 @@ export class MplusKassaClient {
 
   async sendMail(request: T.Input<T.SendMailRequest>, options?: string | MplusRequestOptions): Promise<T.SendMailResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeSendMailBody(request);
     return this.call(
       'sendMail',
       'SendMailResponse',
       'SendMailResponse',
-      bodyXml,
+      () => S.serializeSendMailBody(request),
       D.deserializeSendMailResponse,
       true,
       options,
@@ -2442,40 +2286,37 @@ export class MplusKassaClient {
   }
 
   async getSearchRecords(request: T.Input<T.GetSearchRecordsRequest>, options?: string | MplusRequestOptions): Promise<T.RecordGroup[]> {
-    const bodyXml = S.serializeGetSearchRecordsBody(request);
     return (await this.call(
       'getSearchRecords',
       'GetSearchRecordsResponse',
       'GetSearchRecordsResponse',
-      bodyXml,
+      () => S.serializeGetSearchRecordsBody(request),
       D.deserializeGetSearchRecordsResponse,
-      false,
+      true,
       options,
     )).recordGroups;
   }
 
   /** (deprecated) configuration heirarchy not clear, use getConfigurationTree and getConfigurationValues, updateConfigurationValues instead. */
   async getConfiguration(request: T.Input<T.GetConfigurationRequest>, options?: string | MplusRequestOptions): Promise<T.Configuration[]> {
-    const bodyXml = S.serializeGetConfigurationBody(request);
     return (await this.call(
       'getConfiguration',
       'GetConfigurationResponse',
       'GetConfigurationResponse',
-      bodyXml,
+      () => S.serializeGetConfigurationBody(request),
       D.deserializeGetConfigurationResponse,
-      false,
+      true,
       options,
     )).configurationList;
   }
 
   /** (deprecated) only useable in combination with getConfiguration, use getConfigurationTree and getConfigurationValues, updateConfigurationValues instead. */
   async updateConfiguration(request: T.Input<T.UpdateConfigurationRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateConfigurationResult> {
-    const bodyXml = S.serializeUpdateConfigurationBody(request);
     return (await this.call(
       'updateConfiguration',
       'UpdateConfigurationResponse',
       'UpdateConfigurationResponse',
-      bodyXml,
+      () => S.serializeUpdateConfigurationBody(request),
       D.deserializeUpdateConfigurationResponse,
       false,
       options,
@@ -2484,40 +2325,37 @@ export class MplusKassaClient {
 
   /** use to retrieve availible configuration tree for the current license. */
   async getConfigurationTree(request: T.Input<T.GetConfigurationTreeRequest>, options?: string | MplusRequestOptions): Promise<T.ConfigurationGroup[] | undefined> {
-    const bodyXml = S.serializeGetConfigurationTreeBody(request);
     return (await this.call(
       'getConfigurationTree',
       'GetConfigurationTreeResponse',
       'GetConfigurationTreeResponse',
-      bodyXml,
+      () => S.serializeGetConfigurationTreeBody(request),
       D.deserializeGetConfigurationTreeResponse,
-      false,
+      true,
       options,
     )).configurations;
   }
 
   /** use to save or update a preparation method group */
   async getConfigurationValues(request: T.Input<T.GetConfigurationValuesRequest>, options?: string | MplusRequestOptions): Promise<T.ConfigurationKeyValues[] | undefined> {
-    const bodyXml = S.serializeGetConfigurationValuesBody(request);
     return (await this.call(
       'getConfigurationValues',
       'GetConfigurationValuesResponse',
       'GetConfigurationValuesResponse',
-      bodyXml,
+      () => S.serializeGetConfigurationValuesBody(request),
       D.deserializeGetConfigurationValuesResponse,
-      false,
+      true,
       options,
     )).configurationKeyValues;
   }
 
   /** use to update the configurations */
   async updateConfigurationValues(request: T.Input<T.UpdateConfigurationValuesRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateConfigurationValuesResponse> {
-    const bodyXml = S.serializeUpdateConfigurationValuesBody(request);
     return this.call(
       'updateConfigurationValues',
       'UpdateConfigurationValuesResponse',
       'UpdateConfigurationValuesResponse',
-      bodyXml,
+      () => S.serializeUpdateConfigurationValuesBody(request),
       D.deserializeUpdateConfigurationValuesResponse,
       false,
       options,
@@ -2525,66 +2363,61 @@ export class MplusKassaClient {
   }
 
   async getButtonLayout(terminal: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<T.ButtonLayout | undefined> {
-    const bodyXml = S.serializeGetButtonLayoutBody(terminal);
     return (await this.call(
       'getButtonLayout',
       'getButtonLayoutResponse',
       'getButtonLayoutResponse',
-      bodyXml,
+      () => S.serializeGetButtonLayoutBody(terminal),
       D.deserializegetButtonLayoutResponse,
-      false,
+      true,
       options,
     )).return;
   }
 
   async getButtonLayoutGroupForBranch(request: T.Input<T.ButtonLayoutGroupForBranchRequest>, options?: string | MplusRequestOptions): Promise<T.ButtonLayoutGroupForBranchResponse> {
-    const bodyXml = S.serializeGetButtonLayoutGroupForBranchBody(request);
     return this.call(
       'getButtonLayoutGroupForBranch',
       'ButtonLayoutGroupForBranchResponse',
       'ButtonLayoutGroupForBranchResponse',
-      bodyXml,
+      () => S.serializeGetButtonLayoutGroupForBranchBody(request),
       D.deserializeButtonLayoutGroupForBranchResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getButtonLayoutGroupsWithAssignedWorkplaces(request: T.Input<T.GetButtonLayoutGroupsWithAssignedWorkplacesRequest>, options?: string | MplusRequestOptions): Promise<T.ButtonLayoutGroupsWithAssignedWorkplaces[] | undefined> {
-    const bodyXml = S.serializeGetButtonLayoutGroupsWithAssignedWorkplacesBody(request);
     return (await this.call(
       'getButtonLayoutGroupsWithAssignedWorkplaces',
       'GetButtonLayoutGroupsWithAssignedWorkplacesResponse',
       'GetButtonLayoutGroupsWithAssignedWorkplacesResponse',
-      bodyXml,
+      () => S.serializeGetButtonLayoutGroupsWithAssignedWorkplacesBody(request),
       D.deserializeGetButtonLayoutGroupsWithAssignedWorkplacesResponse,
-      false,
+      true,
       options,
     )).buttonLayoutGroups;
   }
 
   /** use to retrieve the buttonLayoutGroup */
   async getButtonLayoutGroupDetails(request: T.Input<T.GetButtonLayoutGroupDetailsRequest>, options?: string | MplusRequestOptions): Promise<T.GetButtonLayoutGroupDetailsResponse> {
-    const bodyXml = S.serializeGetButtonLayoutGroupDetailsBody(request);
     return this.call(
       'getButtonLayoutGroupDetails',
       'GetButtonLayoutGroupDetailsResponse',
       'GetButtonLayoutGroupDetailsResponse',
-      bodyXml,
+      () => S.serializeGetButtonLayoutGroupDetailsBody(request),
       D.deserializeGetButtonLayoutGroupDetailsResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** Used to update existing ButtonLayoutGroup or create a new ButtonLayoutGroup. When creating, use 0 as id. */
   async saveButtonLayoutGroupDetails(request: T.Input<T.SaveButtonLayoutGroupDetailsRequest>, options?: string | MplusRequestOptions): Promise<T.SaveButtonLayoutGroupDetailsResponse> {
-    const bodyXml = S.serializeSaveButtonLayoutGroupDetailsBody(request);
     return this.call(
       'saveButtonLayoutGroupDetails',
       'SaveButtonLayoutGroupDetailsResponse',
       'SaveButtonLayoutGroupDetailsResponse',
-      bodyXml,
+      () => S.serializeSaveButtonLayoutGroupDetailsBody(request),
       D.deserializeSaveButtonLayoutGroupDetailsResponse,
       false,
       options,
@@ -2593,12 +2426,11 @@ export class MplusKassaClient {
 
   /** Use to delete a buttonLayoutGroup, only works if the layout is not assigned to workplaces. */
   async deleteButtonLayoutGroup(request: T.Input<T.DeleteButtonLayoutGroupRequest>, options?: string | MplusRequestOptions): Promise<T.DeleteButtonLayoutGroupResponse> {
-    const bodyXml = S.serializeDeleteButtonLayoutGroupBody(request);
     return this.call(
       'deleteButtonLayoutGroup',
       'DeleteButtonLayoutGroupResponse',
       'DeleteButtonLayoutGroupResponse',
-      bodyXml,
+      () => S.serializeDeleteButtonLayoutGroupBody(request),
       D.deserializeDeleteButtonLayoutGroupResponse,
       false,
       options,
@@ -2607,12 +2439,11 @@ export class MplusKassaClient {
 
   /** Assign the given buttonLayoutGroup to workplaces. */
   async assignButtonLayoutGroupToWorkplaces(request: T.Input<T.AssignButtonLayoutGroupToWorkplacesRequest>, options?: string | MplusRequestOptions): Promise<T.AssignButtonLayoutGroupToWorkplacesResponse> {
-    const bodyXml = S.serializeAssignButtonLayoutGroupToWorkplacesBody(request);
     return this.call(
       'assignButtonLayoutGroupToWorkplaces',
       'AssignButtonLayoutGroupToWorkplacesResponse',
       'AssignButtonLayoutGroupToWorkplacesResponse',
-      bodyXml,
+      () => S.serializeAssignButtonLayoutGroupToWorkplacesBody(request),
       D.deserializeAssignButtonLayoutGroupToWorkplacesResponse,
       false,
       options,
@@ -2620,40 +2451,37 @@ export class MplusKassaClient {
   }
 
   async getArticlesInLayout(terminal: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<T.ArticleSimple[] | undefined> {
-    const bodyXml = S.serializeGetArticlesInLayoutBody(terminal);
     return (await this.call(
       'getArticlesInLayout',
       'getArticlesInLayoutResponse',
       'getArticlesInLayoutResponse',
-      bodyXml,
+      () => S.serializeGetArticlesInLayoutBody(terminal),
       D.deserializegetArticlesInLayoutResponse,
-      false,
+      true,
       options,
     )).return;
   }
 
   /** Retrieve information about stock configuration per branch. */
   async getDayStockConfiguration(request: T.Input<T.GetDayStockConfigurationRequest>, options?: string | MplusRequestOptions): Promise<T.DayStockConfiguration[]> {
-    const bodyXml = S.serializeGetDayStockConfigurationBody(request);
     return (await this.call(
       'getDayStockConfiguration',
       'GetDayStockConfigurationResponse',
       'GetDayStockConfigurationResponse',
-      bodyXml,
+      () => S.serializeGetDayStockConfigurationBody(request),
       D.deserializeGetDayStockConfigurationResponse,
-      false,
+      true,
       options,
     )).dayStockConfigurationList;
   }
 
   /** Store information about stock configuration per branch. */
   async saveDayStockConfiguration(request: T.Input<T.SaveDayStockConfigurationRequest>, options?: string | MplusRequestOptions): Promise<T.SaveDayStockConfigurationResult> {
-    const bodyXml = S.serializeSaveDayStockConfigurationBody(request);
     return (await this.call(
       'saveDayStockConfiguration',
       'SaveDayStockConfigurationResponse',
       'SaveDayStockConfigurationResponse',
-      bodyXml,
+      () => S.serializeSaveDayStockConfigurationBody(request),
       D.deserializeSaveDayStockConfigurationResponse,
       false,
       options,
@@ -2661,14 +2489,13 @@ export class MplusKassaClient {
   }
 
   async getActivities(request: T.Input<T.GetActivitiesRequest>, options?: string | MplusRequestOptions): Promise<T.Activity[]> {
-    const bodyXml = S.serializeGetActivitiesBody(request);
     return (await this.call(
       'getActivities',
       'GetActivitiesResponse',
       'GetActivitiesResponse',
-      bodyXml,
+      () => S.serializeGetActivitiesBody(request),
       D.deserializeGetActivitiesResponse,
-      false,
+      true,
       options,
     )).activityList;
   }
@@ -2683,14 +2510,13 @@ export class MplusKassaClient {
   }
 
   async getActivityTypes(request: T.Input<T.GetActivityTypesRequest>, options?: string | MplusRequestOptions): Promise<T.ActivityType[]> {
-    const bodyXml = S.serializeGetActivityTypesBody(request);
     return (await this.call(
       'getActivityTypes',
       'GetActivityTypesResponse',
       'GetActivityTypesResponse',
-      bodyXml,
+      () => S.serializeGetActivityTypesBody(request),
       D.deserializeGetActivityTypesResponse,
-      false,
+      true,
       options,
     )).activityTypeList;
   }
@@ -2705,12 +2531,11 @@ export class MplusKassaClient {
   }
 
   async saveActivityTypes(request: T.Input<T.SaveActivityTypesRequest>, options?: string | MplusRequestOptions): Promise<T.SaveActivityTypesResult> {
-    const bodyXml = S.serializeSaveActivityTypesBody(request);
     return (await this.call(
       'saveActivityTypes',
       'SaveActivityTypesResponse',
       'SaveActivityTypesResponse',
-      bodyXml,
+      () => S.serializeSaveActivityTypesBody(request),
       D.deserializeSaveActivityTypesResponse,
       false,
       options,
@@ -2718,12 +2543,11 @@ export class MplusKassaClient {
   }
 
   async createActivity(request: T.Input<T.CreateActivityRequest>, options?: string | MplusRequestOptions): Promise<T.CreateActivityResponse> {
-    const bodyXml = S.serializeCreateActivityBody(request);
     return this.call(
       'createActivity',
       'CreateActivityResponse',
       'CreateActivityResponse',
-      bodyXml,
+      () => S.serializeCreateActivityBody(request),
       D.deserializeCreateActivityResponse,
       false,
       options,
@@ -2731,12 +2555,11 @@ export class MplusKassaClient {
   }
 
   async updateActivity(request: T.Input<T.UpdateActivityRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateActivityResponse> {
-    const bodyXml = S.serializeUpdateActivityBody(request);
     return this.call(
       'updateActivity',
       'UpdateActivityResponse',
       'UpdateActivityResponse',
-      bodyXml,
+      () => S.serializeUpdateActivityBody(request),
       D.deserializeUpdateActivityResponse,
       false,
       options,
@@ -2744,12 +2567,11 @@ export class MplusKassaClient {
   }
 
   async saveActivity(request: T.Input<T.SaveActivityRequest>, options?: string | MplusRequestOptions): Promise<T.SaveActivityResponse> {
-    const bodyXml = S.serializeSaveActivityBody(request);
     return this.call(
       'saveActivity',
       'SaveActivityResponse',
       'SaveActivityResponse',
-      bodyXml,
+      () => S.serializeSaveActivityBody(request),
       D.deserializeSaveActivityResponse,
       false,
       options,
@@ -2757,12 +2579,11 @@ export class MplusKassaClient {
   }
 
   async deleteActivity(request: T.Input<T.DeleteActivityRequest>, options?: string | MplusRequestOptions): Promise<T.DeleteActivityResponse> {
-    const bodyXml = S.serializeDeleteActivityBody(request);
     return this.call(
       'deleteActivity',
       'DeleteActivityResponse',
       'DeleteActivityResponse',
-      bodyXml,
+      () => S.serializeDeleteActivityBody(request),
       D.deserializeDeleteActivityResponse,
       false,
       options,
@@ -2770,54 +2591,50 @@ export class MplusKassaClient {
   }
 
   async getGksInformation(request: T.Input<T.GetGksInformationRequest>, options?: string | MplusRequestOptions): Promise<string> {
-    const bodyXml = S.serializeGetGksInformationBody(request);
     return (await this.call(
       'getGksInformation',
       'GetGksInformationResponse',
       'GetGksInformationResponse',
-      bodyXml,
+      () => S.serializeGetGksInformationBody(request),
       D.deserializeGetGksInformationResponse,
-      false,
+      true,
       options,
     )).gksProductionNumber;
   }
 
   async getMealplanMomentsConfiguration(request: T.Input<T.GetMealplanMomentsConfigurationRequest>, options?: string | MplusRequestOptions): Promise<T.MealmomentConfiguration[] | undefined> {
-    const bodyXml = S.serializeGetMealplanMomentsConfigurationBody(request);
     return (await this.call(
       'getMealplanMomentsConfiguration',
       'GetMealplanMomentsConfigurationResponse',
       'GetMealplanMomentsConfigurationResponse',
-      bodyXml,
+      () => S.serializeGetMealplanMomentsConfigurationBody(request),
       D.deserializeGetMealplanMomentsConfigurationResponse,
-      false,
+      true,
       options,
     )).mealMomentConfigurationList;
   }
 
   async getScheduledMealPlans(request: T.Input<T.GetScheduledMealPlansRequest>, options?: string | MplusRequestOptions): Promise<T.GetScheduledMealPlansResponse> {
-    const bodyXml = S.serializeGetScheduledMealPlansBody(request);
     return this.call(
       'getScheduledMealPlans',
       'GetScheduledMealPlansResponse',
       'GetScheduledMealPlansResponse',
-      bodyXml,
+      () => S.serializeGetScheduledMealPlansBody(request),
       D.deserializeGetScheduledMealPlansResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** als er geen syncMarker gezet wordt in de request wordt alle aanwezige groepen geretourneerd. Met een syncMarker wordt er ingelezen op basis van syncMarker en limit en worden ook verwijdere groepen geretourneerd tbv syncs. */
   async getArticleAlterationsGroups(request: T.Input<T.GetArticleAlterationsGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.ArticleAlterationsGroup[]> {
-    const bodyXml = S.serializeGetArticleAlterationsGroupsBody(request);
     return (await this.call(
       'getArticleAlterationsGroups',
       'GetArticleAlterationsGroupsResponse',
       'GetArticleAlterationsGroupsResponse',
-      bodyXml,
+      () => S.serializeGetArticleAlterationsGroupsBody(request),
       D.deserializeGetArticleAlterationsGroupsResponse,
-      false,
+      true,
       options,
     )).articleAlterationsGroupList;
   }
@@ -2833,12 +2650,11 @@ export class MplusKassaClient {
 
   /** use to save or update an article alterations group */
   async saveArticleAlterationsGroup(request: T.Input<T.SaveArticleAlterationsGroupRequest>, options?: string | MplusRequestOptions): Promise<T.SaveArticleAlterationsGroupResponse> {
-    const bodyXml = S.serializeSaveArticleAlterationsGroupBody(request);
     return this.call(
       'saveArticleAlterationsGroup',
       'SaveArticleAlterationsGroupResponse',
       'SaveArticleAlterationsGroupResponse',
-      bodyXml,
+      () => S.serializeSaveArticleAlterationsGroupBody(request),
       D.deserializeSaveArticleAlterationsGroupResponse,
       false,
       options,
@@ -2846,12 +2662,11 @@ export class MplusKassaClient {
   }
 
   async deleteArticleAlterationsGroup(request: T.Input<T.DeleteArticleAlterationsGroupRequest>, options?: string | MplusRequestOptions): Promise<T.DeleteArticleAlterationsGroupResult> {
-    const bodyXml = S.serializeDeleteArticleAlterationsGroupBody(request);
     return (await this.call(
       'deleteArticleAlterationsGroup',
       'DeleteArticleAlterationsGroupResponse',
       'DeleteArticleAlterationsGroupResponse',
-      bodyXml,
+      () => S.serializeDeleteArticleAlterationsGroupBody(request),
       D.deserializeDeleteArticleAlterationsGroupResponse,
       false,
       options,
@@ -2860,12 +2675,11 @@ export class MplusKassaClient {
 
   /** use to update the article menu for the specified article. */
   async updateAttachedArticleAlterationsGroups(request: T.Input<T.UpdateAttachedArticleAlterationsGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateAttachedArticleAlterationsGroupsResult> {
-    const bodyXml = S.serializeUpdateAttachedArticleAlterationsGroupsBody(request);
     return (await this.call(
       'updateAttachedArticleAlterationsGroups',
       'UpdateAttachedArticleAlterationsGroupsResponse',
       'UpdateAttachedArticleAlterationsGroupsResponse',
-      bodyXml,
+      () => S.serializeUpdateAttachedArticleAlterationsGroupsBody(request),
       D.deserializeUpdateAttachedArticleAlterationsGroupsResponse,
       false,
       options,
@@ -2873,12 +2687,11 @@ export class MplusKassaClient {
   }
 
   async updateArticleMenu(request: T.Input<T.UpdateArticleMenuRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateArticleMenuResponse> {
-    const bodyXml = S.serializeUpdateArticleMenuBody(request);
     return this.call(
       'updateArticleMenu',
       'UpdateArticleMenuResponse',
       'UpdateArticleMenuResponse',
-      bodyXml,
+      () => S.serializeUpdateArticleMenuBody(request),
       D.deserializeUpdateArticleMenuResponse,
       false,
       options,
@@ -2887,14 +2700,13 @@ export class MplusKassaClient {
 
   /** use to get all owner labels. */
   async getOwnerLabels(request: T.Input<T.GetOwnerLabelsRequest>, options?: string | MplusRequestOptions): Promise<T.OwnerLabel[] | undefined> {
-    const bodyXml = S.serializeGetOwnerLabelsBody(request);
     return (await this.call(
       'getOwnerLabels',
       'GetOwnerLabelsResponse',
       'GetOwnerLabelsResponse',
-      bodyXml,
+      () => S.serializeGetOwnerLabelsBody(request),
       D.deserializeGetOwnerLabelsResponse,
-      false,
+      true,
       options,
     )).ownerLabels;
   }
@@ -2902,12 +2714,11 @@ export class MplusKassaClient {
   /** use to create new owner labels when not specifying an id, or changing existing owner labels. */
   async saveOwnerLabels(request: T.Input<T.SaveOwnerLabelsRequest>, options?: string | MplusRequestOptions): Promise<T.SaveOwnerLabelsResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeSaveOwnerLabelsBody(request);
     return this.call(
       'saveOwnerLabels',
       'SaveOwnerLabelsResponse',
       'SaveOwnerLabelsResponse',
-      bodyXml,
+      () => S.serializeSaveOwnerLabelsBody(request),
       D.deserializeSaveOwnerLabelsResponse,
       true,
       options,
@@ -2915,79 +2726,73 @@ export class MplusKassaClient {
   }
 
   async getWordAliases(request: T.Input<T.GetWordAliasesRequest>, options?: string | MplusRequestOptions): Promise<T.WordAlias[]> {
-    const bodyXml = S.serializeGetWordAliasesBody(request);
     return (await this.call(
       'getWordAliases',
       'GetWordAliasesResponse',
       'GetWordAliasesResponse',
-      bodyXml,
+      () => S.serializeGetWordAliasesBody(request),
       D.deserializeGetWordAliasesResponse,
-      false,
+      true,
       options,
     )).wordAliasList;
   }
 
   /** returns the API version */
   async getApiVersion(options?: string | MplusRequestOptions): Promise<T.getApiVersionResponse> {
-    const bodyXml = S.serializeGetApiVersionBody();
     return this.call(
       'getApiVersion',
       'getApiVersionResponse',
       'getApiVersionResponse',
-      bodyXml,
+      () => S.serializeGetApiVersionBody(),
       D.deserializegetApiVersionResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getDatabaseVersion(options?: string | MplusRequestOptions): Promise<T.getDatabaseVersionResponse> {
-    const bodyXml = S.serializeGetDatabaseVersionBody();
     return this.call(
       'getDatabaseVersion',
       'getDatabaseVersionResponse',
       'getDatabaseVersionResponse',
-      bodyXml,
+      () => S.serializeGetDatabaseVersionBody(),
       D.deserializegetDatabaseVersionResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getLicenseInformation(options?: string | MplusRequestOptions): Promise<T.GetLicenseInformationResponse> {
-    const bodyXml = S.serializeGetLicenseInformationBody();
     return this.call(
       'getLicenseInformation',
       'GetLicenseInformationResponse',
       'GetLicenseInformationResponse',
-      bodyXml,
+      () => S.serializeGetLicenseInformationBody(),
       D.deserializeGetLicenseInformationResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** Returns a list of all available terminals with their branchNumber, branchName, terminalNumber, terminalName and terminalStatus. */
   async getAvailableTerminalList(options?: string | MplusRequestOptions): Promise<T.Terminal[] | undefined> {
-    const bodyXml = S.serializeGetAvailableTerminalListBody();
     return (await this.call(
       'getAvailableTerminalList',
       'getAvailableTerminalListResponse',
       'getAvailableTerminalListResponse',
-      bodyXml,
+      () => S.serializeGetAvailableTerminalListBody(),
       D.deserializegetAvailableTerminalListResponse,
-      false,
+      true,
       options,
     )).return;
   }
 
   async registerTerminal(params: { terminal?: T.Input<T.Terminal>; forceRegistration?: boolean }, options?: string | MplusRequestOptions): Promise<T.RegisterTerminalResponse> {
-    const bodyXml = S.serializeRegisterTerminalBody(params);
     return this.call(
       'registerTerminal',
       'RegisterTerminalResponse',
       'RegisterTerminalResponse',
-      bodyXml,
+      () => S.serializeRegisterTerminalBody(params),
       D.deserializeRegisterTerminalResponse,
       false,
       options,
@@ -2995,38 +2800,35 @@ export class MplusKassaClient {
   }
 
   async getTerminalSettings(terminal?: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<T.GetTerminalSettingsResponse> {
-    const bodyXml = S.serializeGetTerminalSettingsBody(terminal);
     return this.call(
       'getTerminalSettings',
       'GetTerminalSettingsResponse',
       'GetTerminalSettingsResponse',
-      bodyXml,
+      () => S.serializeGetTerminalSettingsBody(terminal),
       D.deserializeGetTerminalSettingsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getBranchInformation(request: T.Input<T.GetBranchInformationRequest>, options?: string | MplusRequestOptions): Promise<T.GetBranchInformationResponse> {
-    const bodyXml = S.serializeGetBranchInformationBody(request);
     return this.call(
       'getBranchInformation',
       'GetBranchInformationResponse',
       'GetBranchInformationResponse',
-      bodyXml,
+      () => S.serializeGetBranchInformationBody(request),
       D.deserializeGetBranchInformationResponse,
-      false,
+      true,
       options,
     );
   }
 
   async saveBranchInformation(request: T.Input<T.SaveBranchInformationRequest>, options?: string | MplusRequestOptions): Promise<T.SaveBranchInformationResponse> {
-    const bodyXml = S.serializeSaveBranchInformationBody(request);
     return this.call(
       'saveBranchInformation',
       'SaveBranchInformationResponse',
       'SaveBranchInformationResponse',
-      bodyXml,
+      () => S.serializeSaveBranchInformationBody(request),
       D.deserializeSaveBranchInformationResponse,
       false,
       options,
@@ -3034,51 +2836,47 @@ export class MplusKassaClient {
   }
 
   async getBranchGroups(request: T.Input<T.GetBranchGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.BranchGroups[]> {
-    const bodyXml = S.serializeGetBranchGroupsBody(request);
     return (await this.call(
       'getBranchGroups',
       'GetBranchGroupsResponse',
       'GetBranchGroupsResponse',
-      bodyXml,
+      () => S.serializeGetBranchGroupsBody(request),
       D.deserializeGetBranchGroupsResponse,
-      false,
+      true,
       options,
     )).branchGroupsList;
   }
 
   async getDeliveryMethods(options?: string | MplusRequestOptions): Promise<T.DeliveryMethod[]> {
-    const bodyXml = S.serializeGetDeliveryMethodsBody();
     return (await this.call(
       'getDeliveryMethods',
       'GetDeliveryMethodsResponse',
       'GetDeliveryMethodsResponse',
-      bodyXml,
+      () => S.serializeGetDeliveryMethodsBody(),
       D.deserializeGetDeliveryMethodsResponse,
-      false,
+      true,
       options,
     )).deliveryMethodList;
   }
 
   async getDeliveryMethodsV2(request: T.Input<T.GetDeliveryMethodsV2Request>, options?: string | MplusRequestOptions): Promise<T.DeliveryMethod[]> {
-    const bodyXml = S.serializeGetDeliveryMethodsV2Body(request);
     return (await this.call(
       'getDeliveryMethodsV2',
       'GetDeliveryMethodsV2Response',
       'GetDeliveryMethodsV2Response',
-      bodyXml,
+      () => S.serializeGetDeliveryMethodsV2Body(request),
       D.deserializeGetDeliveryMethodsV2Response,
-      false,
+      true,
       options,
     )).deliveryMethodList;
   }
 
   async createDeliveryMethod(request: T.Input<T.CreateDeliveryMethodRequest>, options?: string | MplusRequestOptions): Promise<T.CreateDeliveryMethodResponse> {
-    const bodyXml = S.serializeCreateDeliveryMethodBody(request);
     return this.call(
       'createDeliveryMethod',
       'CreateDeliveryMethodResponse',
       'CreateDeliveryMethodResponse',
-      bodyXml,
+      () => S.serializeCreateDeliveryMethodBody(request),
       D.deserializeCreateDeliveryMethodResponse,
       false,
       options,
@@ -3086,12 +2884,11 @@ export class MplusKassaClient {
   }
 
   async updateDeliveryMethod(request: T.Input<T.UpdateDeliveryMethodRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateDeliveryMethodResponse> {
-    const bodyXml = S.serializeUpdateDeliveryMethodBody(request);
     return this.call(
       'updateDeliveryMethod',
       'UpdateDeliveryMethodResponse',
       'UpdateDeliveryMethodResponse',
-      bodyXml,
+      () => S.serializeUpdateDeliveryMethodBody(request),
       D.deserializeUpdateDeliveryMethodResponse,
       false,
       options,
@@ -3099,64 +2896,59 @@ export class MplusKassaClient {
   }
 
   async getBranches(options?: string | MplusRequestOptions): Promise<T.Branch[]> {
-    const bodyXml = S.serializeGetBranchesBody();
     return (await this.call(
       'getBranches',
       'getBranchesResponse',
       'getBranchesResponse',
-      bodyXml,
+      () => S.serializeGetBranchesBody(),
       D.deserializegetBranchesResponse,
-      false,
+      true,
       options,
     )).branches;
   }
 
   async getCurrentSyncMarkers(options?: string | MplusRequestOptions): Promise<T.getCurrentSyncMarkersResponse> {
-    const bodyXml = S.serializeGetCurrentSyncMarkersBody();
     return this.call(
       'getCurrentSyncMarkers',
       'getCurrentSyncMarkersResponse',
       'getCurrentSyncMarkersResponse',
-      bodyXml,
+      () => S.serializeGetCurrentSyncMarkersBody(),
       D.deserializegetCurrentSyncMarkersResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getCurrentSyncMarkersV2(request: T.Input<T.GetCurrentSyncMarkersV2Request>, options?: string | MplusRequestOptions): Promise<T.GetCurrentSyncMarkersV2Response> {
-    const bodyXml = S.serializeGetCurrentSyncMarkersV2Body(request);
     return this.call(
       'getCurrentSyncMarkersV2',
       'GetCurrentSyncMarkersV2Response',
       'GetCurrentSyncMarkersV2Response',
-      bodyXml,
+      () => S.serializeGetCurrentSyncMarkersV2Body(request),
       D.deserializeGetCurrentSyncMarkersV2Response,
-      false,
+      true,
       options,
     );
   }
 
   async getNutrientTypes(request: T.Input<T.GetNutrientTypesRequest>, options?: string | MplusRequestOptions): Promise<T.nsNutrientType[] | undefined> {
-    const bodyXml = S.serializeGetNutrientTypesBody(request);
     return (await this.call(
       'getNutrientTypes',
       'GetNutrientTypesResponse',
       'GetNutrientTypesResponse',
-      bodyXml,
+      () => S.serializeGetNutrientTypesBody(request),
       D.deserializeGetNutrientTypesResponse,
-      false,
+      true,
       options,
     )).nutrientTypes;
   }
 
   async verifyCredentials(request: T.Input<T.VerifyCredentialsRequest>, options?: string | MplusRequestOptions): Promise<T.VerifyCredentialsResponse> {
-    const bodyXml = S.serializeVerifyCredentialsBody(request);
     return this.call(
       'verifyCredentials',
       'VerifyCredentialsResponse',
       'VerifyCredentialsResponse',
-      bodyXml,
+      () => S.serializeVerifyCredentialsBody(request),
       D.deserializeVerifyCredentialsResponse,
       false,
       options,
@@ -3164,12 +2956,11 @@ export class MplusKassaClient {
   }
 
   async saveCredentials(request: T.Input<T.SaveCredentialsRequest>, options?: string | MplusRequestOptions): Promise<T.SaveCredentialsResult> {
-    const bodyXml = S.serializeSaveCredentialsBody(request);
     return (await this.call(
       'saveCredentials',
       'SaveCredentialsResponse',
       'SaveCredentialsResponse',
-      bodyXml,
+      () => S.serializeSaveCredentialsBody(request),
       D.deserializeSaveCredentialsResponse,
       false,
       options,
@@ -3177,25 +2968,23 @@ export class MplusKassaClient {
   }
 
   async getPasswordRequirements(request: T.Input<T.PasswordRequirementsRequest>, options?: string | MplusRequestOptions): Promise<T.PasswordRequirementsResponse> {
-    const bodyXml = S.serializeGetPasswordRequirementsBody(request);
     return this.call(
       'getPasswordRequirements',
       'PasswordRequirementsResponse',
       'PasswordRequirementsResponse',
-      bodyXml,
+      () => S.serializeGetPasswordRequirementsBody(request),
       D.deserializePasswordRequirementsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async passwordReset(request: T.Input<T.PasswordResetRequest>, options?: string | MplusRequestOptions): Promise<T.PasswordResetResponse> {
-    const bodyXml = S.serializePasswordResetBody(request);
     return this.call(
       'passwordReset',
       'PasswordResetResponse',
       'PasswordResetResponse',
-      bodyXml,
+      () => S.serializePasswordResetBody(request),
       D.deserializePasswordResetResponse,
       false,
       options,
@@ -3203,14 +2992,13 @@ export class MplusKassaClient {
   }
 
   async getFloorplans(request: T.Input<T.GetFloorplansRequest>, options?: string | MplusRequestOptions): Promise<T.Floorplan[]> {
-    const bodyXml = S.serializeGetFloorplansBody(request);
     return (await this.call(
       'getFloorplans',
       'GetFloorplansResponse',
       'GetFloorplansResponse',
-      bodyXml,
+      () => S.serializeGetFloorplansBody(request),
       D.deserializeGetFloorplansResponse,
-      false,
+      true,
       options,
     )).floorplans;
   }
@@ -3218,12 +3006,11 @@ export class MplusKassaClient {
   /** Changes one or more properties of a table. */
   async changeTableProperty(request: T.Input<T.ChangeTablePropertyReq>, options?: string | MplusRequestOptions): Promise<T.ChangeTablePropertyResp> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeChangeTablePropertyBody(request);
     return this.call(
       'changeTableProperty',
       'ChangeTablePropertyResp',
       'ChangeTablePropertyResp',
-      bodyXml,
+      () => S.serializeChangeTablePropertyBody(request),
       D.deserializeChangeTablePropertyResp,
       true,
       options,
@@ -3231,38 +3018,35 @@ export class MplusKassaClient {
   }
 
   async getEmployeeAuthorizations(request: T.Input<T.GetEmployeeAuthorizationsRequest>, options?: string | MplusRequestOptions): Promise<T.EmployeeAuthorization[]> {
-    const bodyXml = S.serializeGetEmployeeAuthorizationsBody(request);
     return (await this.call(
       'getEmployeeAuthorizations',
       'GetEmployeeAuthorizationsResponse',
       'GetEmployeeAuthorizationsResponse',
-      bodyXml,
+      () => S.serializeGetEmployeeAuthorizationsBody(request),
       D.deserializeGetEmployeeAuthorizationsResponse,
-      false,
+      true,
       options,
     )).authorizationsList;
   }
 
   async getGroupAuthorizations(request: T.Input<T.GetGroupAuthorizationsRequest>, options?: string | MplusRequestOptions): Promise<T.GroupAuthorization[]> {
-    const bodyXml = S.serializeGetGroupAuthorizationsBody(request);
     return (await this.call(
       'getGroupAuthorizations',
       'GetGroupAuthorizationsResponse',
       'GetGroupAuthorizationsResponse',
-      bodyXml,
+      () => S.serializeGetGroupAuthorizationsBody(request),
       D.deserializeGetGroupAuthorizationsResponse,
-      false,
+      true,
       options,
     )).authorizationsList;
   }
 
   async updateGroupAuthorizations(request: T.Input<T.UpdateGroupAuthorizationsRequest>, options?: string | MplusRequestOptions): Promise<T.GroupAuthorization[]> {
-    const bodyXml = S.serializeUpdateGroupAuthorizationsBody(request);
     return (await this.call(
       'updateGroupAuthorizations',
       'UpdateGroupAuthorizationsResponse',
       'UpdateGroupAuthorizationsResponse',
-      bodyXml,
+      () => S.serializeUpdateGroupAuthorizationsBody(request),
       D.deserializeUpdateGroupAuthorizationsResponse,
       false,
       options,
@@ -3270,26 +3054,24 @@ export class MplusKassaClient {
   }
 
   async getAuthorizationGroups(request: T.Input<T.GetAuthorizationGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.AuthorizationGroup[]> {
-    const bodyXml = S.serializeGetAuthorizationGroupsBody(request);
     return (await this.call(
       'getAuthorizationGroups',
       'GetAuthorizationGroupsResponse',
       'GetAuthorizationGroupsResponse',
-      bodyXml,
+      () => S.serializeGetAuthorizationGroupsBody(request),
       D.deserializeGetAuthorizationGroupsResponse,
-      false,
+      true,
       options,
     )).groupList;
   }
 
   /** use to add autorisations to the online tree. */
   async updateOnlineAuthorizationTree(request: T.Input<T.UpdateOnlineAuthorizationTreeRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateOnlineAuthorizationTreeResponse> {
-    const bodyXml = S.serializeUpdateOnlineAuthorizationTreeBody(request);
     return this.call(
       'updateOnlineAuthorizationTree',
       'UpdateOnlineAuthorizationTreeResponse',
       'UpdateOnlineAuthorizationTreeResponse',
-      bodyXml,
+      () => S.serializeUpdateOnlineAuthorizationTreeBody(request),
       D.deserializeUpdateOnlineAuthorizationTreeResponse,
       false,
       options,
@@ -3297,39 +3079,36 @@ export class MplusKassaClient {
   }
 
   async getAuthorizationTree(request: T.Input<T.GetAuthorizationTreeRequest>, options?: string | MplusRequestOptions): Promise<T.GetAuthorizationTreeResponse> {
-    const bodyXml = S.serializeGetAuthorizationTreeBody(request);
     return this.call(
       'getAuthorizationTree',
       'GetAuthorizationTreeResponse',
       'GetAuthorizationTreeResponse',
-      bodyXml,
+      () => S.serializeGetAuthorizationTreeBody(request),
       D.deserializeGetAuthorizationTreeResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getEmployeeBranchAuthorizations(request: T.Input<T.GetEmployeeBranchAuthorizationsRequest>, options?: string | MplusRequestOptions): Promise<T.EmployeeBranchAuthorization[]> {
-    const bodyXml = S.serializeGetEmployeeBranchAuthorizationsBody(request);
     return (await this.call(
       'getEmployeeBranchAuthorizations',
       'GetEmployeeBranchAuthorizationsResponse',
       'GetEmployeeBranchAuthorizationsResponse',
-      bodyXml,
+      () => S.serializeGetEmployeeBranchAuthorizationsBody(request),
       D.deserializeGetEmployeeBranchAuthorizationsResponse,
-      false,
+      true,
       options,
     )).branchAuthorizationsList;
   }
 
   /** use to update or create authorization groups */
   async saveAuthorizationGroup(request: T.Input<T.SaveAuthorizationGroupRequest>, options?: string | MplusRequestOptions): Promise<T.SaveAuthorizationGroupResponse> {
-    const bodyXml = S.serializeSaveAuthorizationGroupBody(request);
     return this.call(
       'saveAuthorizationGroup',
       'SaveAuthorizationGroupResponse',
       'SaveAuthorizationGroupResponse',
-      bodyXml,
+      () => S.serializeSaveAuthorizationGroupBody(request),
       D.deserializeSaveAuthorizationGroupResponse,
       false,
       options,
@@ -3338,12 +3117,11 @@ export class MplusKassaClient {
 
   /** use to delete authorization group */
   async deleteAuthorizationGroup(request: T.Input<T.DeleteAuthorizationGroupRequest>, options?: string | MplusRequestOptions): Promise<T.DeleteAuthorizationGroupResponse> {
-    const bodyXml = S.serializeDeleteAuthorizationGroupBody(request);
     return this.call(
       'deleteAuthorizationGroup',
       'DeleteAuthorizationGroupResponse',
       'DeleteAuthorizationGroupResponse',
-      bodyXml,
+      () => S.serializeDeleteAuthorizationGroupBody(request),
       D.deserializeDeleteAuthorizationGroupResponse,
       false,
       options,
@@ -3351,25 +3129,23 @@ export class MplusKassaClient {
   }
 
   async getEmployeeAuthorizationGroups(request: T.Input<T.GetEmployeeAuthorizationGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.GetEmployeeAuthorizationGroupsResponse> {
-    const bodyXml = S.serializeGetEmployeeAuthorizationGroupsBody(request);
     return this.call(
       'getEmployeeAuthorizationGroups',
       'GetEmployeeAuthorizationGroupsResponse',
       'GetEmployeeAuthorizationGroupsResponse',
-      bodyXml,
+      () => S.serializeGetEmployeeAuthorizationGroupsBody(request),
       D.deserializeGetEmployeeAuthorizationGroupsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async updateEmployeeAuthorizationGroups(request: T.Input<T.UpdateEmployeeAuthorizationGroupsRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateEmployeeAuthorizationGroupsResponse> {
-    const bodyXml = S.serializeUpdateEmployeeAuthorizationGroupsBody(request);
     return this.call(
       'updateEmployeeAuthorizationGroups',
       'UpdateEmployeeAuthorizationGroupsResponse',
       'UpdateEmployeeAuthorizationGroupsResponse',
-      bodyXml,
+      () => S.serializeUpdateEmployeeAuthorizationGroupsBody(request),
       D.deserializeUpdateEmployeeAuthorizationGroupsResponse,
       false,
       options,
@@ -3377,38 +3153,35 @@ export class MplusKassaClient {
   }
 
   async getEmployeeAuthorizationSyncMarkers(request: T.Input<T.GetEmployeeAuthorizationSyncMarkersRequest>, options?: string | MplusRequestOptions): Promise<T.GetEmployeeAuthorizationSyncMarkersResponse> {
-    const bodyXml = S.serializeGetEmployeeAuthorizationSyncMarkersBody(request);
     return this.call(
       'getEmployeeAuthorizationSyncMarkers',
       'GetEmployeeAuthorizationSyncMarkersResponse',
       'GetEmployeeAuthorizationSyncMarkersResponse',
-      bodyXml,
+      () => S.serializeGetEmployeeAuthorizationSyncMarkersBody(request),
       D.deserializeGetEmployeeAuthorizationSyncMarkersResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getSpecialBarcodePatterns(request: T.Input<T.GetSpecialBarcodePatternsRequest>, options?: string | MplusRequestOptions): Promise<T.BarcodePattern[] | undefined> {
-    const bodyXml = S.serializeGetSpecialBarcodePatternsBody(request);
     return (await this.call(
       'getSpecialBarcodePatterns',
       'GetSpecialBarcodePatternsResponse',
       'GetSpecialBarcodePatternsResponse',
-      bodyXml,
+      () => S.serializeGetSpecialBarcodePatternsBody(request),
       D.deserializeGetSpecialBarcodePatternsResponse,
-      false,
+      true,
       options,
     )).patterns;
   }
 
   async parseSpecialBarcode(request: T.Input<T.ParseSpecialBarcodeRequest>, options?: string | MplusRequestOptions): Promise<T.ParseSpecialBarcodeResponse> {
-    const bodyXml = S.serializeParseSpecialBarcodeBody(request);
     return this.call(
       'parseSpecialBarcode',
       'ParseSpecialBarcodeResponse',
       'ParseSpecialBarcodeResponse',
-      bodyXml,
+      () => S.serializeParseSpecialBarcodeBody(request),
       D.deserializeParseSpecialBarcodeResponse,
       false,
       options,
@@ -3416,51 +3189,47 @@ export class MplusKassaClient {
   }
 
   async getEmployeeWorkplaceLoginStates(request: T.Input<T.GetEmployeeWorkplaceLoginStatesRequest>, options?: string | MplusRequestOptions): Promise<T.WorkplaceLoginStateInfo[] | undefined> {
-    const bodyXml = S.serializeGetEmployeeWorkplaceLoginStatesBody(request);
     return (await this.call(
       'getEmployeeWorkplaceLoginStates',
       'GetEmployeeWorkplaceLoginStatesResponse',
       'GetEmployeeWorkplaceLoginStatesResponse',
-      bodyXml,
+      () => S.serializeGetEmployeeWorkplaceLoginStatesBody(request),
       D.deserializeGetEmployeeWorkplaceLoginStatesResponse,
-      false,
+      true,
       options,
     )).workplaceLoginStateInfo;
   }
 
   async getEmailTemplates(request: T.Input<T.GetEmailTemplatesRequest>, options?: string | MplusRequestOptions): Promise<T.EmailTemplate[]> {
-    const bodyXml = S.serializeGetEmailTemplatesBody(request);
     return (await this.call(
       'getEmailTemplates',
       'GetEmailTemplatesResponse',
       'GetEmailTemplatesResponse',
-      bodyXml,
+      () => S.serializeGetEmailTemplatesBody(request),
       D.deserializeGetEmailTemplatesResponse,
-      false,
+      true,
       options,
     )).emailTemplates;
   }
 
   async getAppConfiguration(request: T.Input<T.GetAppConfigurationRequest>, options?: string | MplusRequestOptions): Promise<string> {
-    const bodyXml = S.serializeGetAppConfigurationBody(request);
     return (await this.call(
       'getAppConfiguration',
       'GetAppConfigurationResponse',
       'GetAppConfigurationResponse',
-      bodyXml,
+      () => S.serializeGetAppConfigurationBody(request),
       D.deserializeGetAppConfigurationResponse,
-      false,
+      true,
       options,
     )).appConfiguration;
   }
 
   async setWorkplaceActiveActivity(request: T.Input<T.SetWorkplaceActiveActivityRequest>, options?: string | MplusRequestOptions): Promise<T.SetWorkplaceActiveActivityResult> {
-    const bodyXml = S.serializeSetWorkplaceActiveActivityBody(request);
     return (await this.call(
       'setWorkplaceActiveActivity',
       'SetWorkplaceActiveActivityResponse',
       'SetWorkplaceActiveActivityResponse',
-      bodyXml,
+      () => S.serializeSetWorkplaceActiveActivityBody(request),
       D.deserializeSetWorkplaceActiveActivityResponse,
       false,
       options,
@@ -3468,25 +3237,23 @@ export class MplusKassaClient {
   }
 
   async getCostCenters(request: T.Input<T.GetCostCentersRequest>, options?: string | MplusRequestOptions): Promise<T.CostCenter[]> {
-    const bodyXml = S.serializeGetCostCentersBody(request);
     return (await this.call(
       'getCostCenters',
       'GetCostCentersResponse',
       'GetCostCentersResponse',
-      bodyXml,
+      () => S.serializeGetCostCentersBody(request),
       D.deserializeGetCostCentersResponse,
-      false,
+      true,
       options,
     )).costCenterList;
   }
 
   async saveCostCenters(request: T.Input<T.SaveCostCentersRequest>, options?: string | MplusRequestOptions): Promise<T.SaveCostCentersResponse> {
-    const bodyXml = S.serializeSaveCostCentersBody(request);
     return this.call(
       'saveCostCenters',
       'SaveCostCentersResponse',
       'SaveCostCentersResponse',
-      bodyXml,
+      () => S.serializeSaveCostCentersBody(request),
       D.deserializeSaveCostCentersResponse,
       false,
       options,
@@ -3494,25 +3261,23 @@ export class MplusKassaClient {
   }
 
   async getBpeBudgets(request: T.Input<T.GetBpeBudgetsRequest>, options?: string | MplusRequestOptions): Promise<T.BpeEmployeeBudget[]> {
-    const bodyXml = S.serializeGetBpeBudgetsBody(request);
     return (await this.call(
       'getBpeBudgets',
       'GetBpeBudgetsResponse',
       'GetBpeBudgetsResponse',
-      bodyXml,
+      () => S.serializeGetBpeBudgetsBody(request),
       D.deserializeGetBpeBudgetsResponse,
-      false,
+      true,
       options,
     )).bpeEmployeeBudgetList;
   }
 
   async saveBpeBudgets(request: T.Input<T.SaveBpeBudgetsRequest>, options?: string | MplusRequestOptions): Promise<T.SaveBpeBudgetsResponse> {
-    const bodyXml = S.serializeSaveBpeBudgetsBody(request);
     return this.call(
       'saveBpeBudgets',
       'SaveBpeBudgetsResponse',
       'SaveBpeBudgetsResponse',
-      bodyXml,
+      () => S.serializeSaveBpeBudgetsBody(request),
       D.deserializeSaveBpeBudgetsResponse,
       false,
       options,
@@ -3521,12 +3286,11 @@ export class MplusKassaClient {
 
   /** Refreshes the presence registration for the authenticated API ident and returns the other active participants. Repeat every 20 seconds. */
   async registerContextPresence(request: T.Input<T.RegisterContextPresenceRequest>, options?: string | MplusRequestOptions): Promise<T.ContextPresenceParticipant[]> {
-    const bodyXml = S.serializeRegisterContextPresenceBody(request);
     return (await this.call(
       'registerContextPresence',
       'RegisterContextPresenceResponse',
       'RegisterContextPresenceResponse',
-      bodyXml,
+      () => S.serializeRegisterContextPresenceBody(request),
       D.deserializeRegisterContextPresenceResponse,
       false,
       options,
@@ -3535,12 +3299,11 @@ export class MplusKassaClient {
 
   /** Removes presence registrations owned by the authenticated API ident. If any registration belongs to another ident, nothing is removed and the result is API_IDENT_MISMATCH. */
   async unregisterContextPresence(request: T.Input<T.UnregisterContextPresenceRequest>, options?: string | MplusRequestOptions): Promise<T.UnregisterContextPresenceResult> {
-    const bodyXml = S.serializeUnregisterContextPresenceBody(request);
     return (await this.call(
       'unregisterContextPresence',
       'UnregisterContextPresenceResponse',
       'UnregisterContextPresenceResponse',
-      bodyXml,
+      () => S.serializeUnregisterContextPresenceBody(request),
       D.deserializeUnregisterContextPresenceResponse,
       false,
       options,
@@ -3548,12 +3311,11 @@ export class MplusKassaClient {
   }
 
   async createImage(request: T.Input<T.CreateImageRequest>, options?: string | MplusRequestOptions): Promise<T.CreateImageResponse> {
-    const bodyXml = S.serializeCreateImageBody(request);
     return this.call(
       'createImage',
       'CreateImageResponse',
       'CreateImageResponse',
-      bodyXml,
+      () => S.serializeCreateImageBody(request),
       D.deserializeCreateImageResponse,
       false,
       options,
@@ -3561,12 +3323,11 @@ export class MplusKassaClient {
   }
 
   async createImageFromUrl(request: T.Input<T.CreateImageFromUrlRequest>, options?: string | MplusRequestOptions): Promise<T.CreateImageResponse> {
-    const bodyXml = S.serializeCreateImageFromUrlBody(request);
     return this.call(
       'createImageFromUrl',
       'CreateImageResponse',
       'CreateImageResponse',
-      bodyXml,
+      () => S.serializeCreateImageFromUrlBody(request),
       D.deserializeCreateImageResponse,
       false,
       options,
@@ -3575,40 +3336,37 @@ export class MplusKassaClient {
 
   /** returns the labels that are available for the cardType in the order in which the Qline will show them. */
   async getCardImageLabels(request: T.Input<T.GetCardImageLabelsRequest>, options?: string | MplusRequestOptions): Promise<T.ImageLabel[] | undefined> {
-    const bodyXml = S.serializeGetCardImageLabelsBody(request);
     return (await this.call(
       'getCardImageLabels',
       'GetCardImageLabelsResponse',
       'GetCardImageLabelsResponse',
-      bodyXml,
+      () => S.serializeGetCardImageLabelsBody(request),
       D.deserializeGetCardImageLabelsResponse,
-      false,
+      true,
       options,
     )).labels;
   }
 
   /** Returns an item for each cardnumber containing the images for that card in display order. */
   async getCardImages(request: T.Input<T.GetCardImagesRequest>, options?: string | MplusRequestOptions): Promise<T.CardImageData[] | undefined> {
-    const bodyXml = S.serializeGetCardImagesBody(request);
     return (await this.call(
       'getCardImages',
       'GetCardImagesResponse',
       'GetCardImagesResponse',
-      bodyXml,
+      () => S.serializeGetCardImagesBody(request),
       D.deserializeGetCardImagesResponse,
-      false,
+      true,
       options,
     )).items;
   }
 
   /** Replaces the lists of associated images for each of the cards the order of the items is persisted. */
   async saveCardImages(request: T.Input<T.SaveCardImagesRequest>, options?: string | MplusRequestOptions): Promise<T.SaveCardImagesResponse> {
-    const bodyXml = S.serializeSaveCardImagesBody(request);
     return this.call(
       'saveCardImages',
       'SaveCardImagesResponse',
       'SaveCardImagesResponse',
-      bodyXml,
+      () => S.serializeSaveCardImagesBody(request),
       D.deserializeSaveCardImagesResponse,
       false,
       options,
@@ -3616,25 +3374,23 @@ export class MplusKassaClient {
   }
 
   async getImages(request?: T.Input<T.GetImagesRequest>, options?: string | MplusRequestOptions): Promise<T.Image[]> {
-    const bodyXml = S.serializeGetImagesBody(request);
     return (await this.call(
       'getImages',
       'GetImagesResponse',
       'GetImagesResponse',
-      bodyXml,
+      () => S.serializeGetImagesBody(request),
       D.deserializeGetImagesResponse,
-      false,
+      true,
       options,
     )).imageList;
   }
 
   async checkGiftcardPayment(request: T.Input<T.CheckGiftcardPaymentRequest>, options?: string | MplusRequestOptions): Promise<T.CheckGiftcardPaymentResponse> {
-    const bodyXml = S.serializeCheckGiftcardPaymentBody(request);
     return this.call(
       'checkGiftcardPayment',
       'CheckGiftcardPaymentResponse',
       'CheckGiftcardPaymentResponse',
-      bodyXml,
+      () => S.serializeCheckGiftcardPaymentBody(request),
       D.deserializeCheckGiftcardPaymentResponse,
       false,
       options,
@@ -3642,12 +3398,11 @@ export class MplusKassaClient {
   }
 
   async registerGiftcardPayment(request: T.Input<T.RegisterGiftcardPaymentRequest>, options?: string | MplusRequestOptions): Promise<T.RegisterGiftcardPaymentResponse> {
-    const bodyXml = S.serializeRegisterGiftcardPaymentBody(request);
     return this.call(
       'registerGiftcardPayment',
       'RegisterGiftcardPaymentResponse',
       'RegisterGiftcardPaymentResponse',
-      bodyXml,
+      () => S.serializeRegisterGiftcardPaymentBody(request),
       D.deserializeRegisterGiftcardPaymentResponse,
       false,
       options,
@@ -3656,12 +3411,11 @@ export class MplusKassaClient {
 
   async registerGiftcardPaymentV2(request: T.Input<T.RegisterGiftcardPaymentV2Request>, options?: string | MplusRequestOptions): Promise<T.RegisterGiftcardPaymentV2Response> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeRegisterGiftcardPaymentV2Body(request);
     return this.call(
       'registerGiftcardPaymentV2',
       'RegisterGiftcardPaymentV2Response',
       'RegisterGiftcardPaymentV2Response',
-      bodyXml,
+      () => S.serializeRegisterGiftcardPaymentV2Body(request),
       D.deserializeRegisterGiftcardPaymentV2Response,
       true,
       options,
@@ -3669,12 +3423,11 @@ export class MplusKassaClient {
   }
 
   async createGiftcard(request: T.Input<T.CreateGiftcardRequest>, options?: string | MplusRequestOptions): Promise<T.CreateGiftcardResponse> {
-    const bodyXml = S.serializeCreateGiftcardBody(request);
     return this.call(
       'createGiftcard',
       'CreateGiftcardResponse',
       'CreateGiftcardResponse',
-      bodyXml,
+      () => S.serializeCreateGiftcardBody(request),
       D.deserializeCreateGiftcardResponse,
       false,
       options,
@@ -3682,12 +3435,11 @@ export class MplusKassaClient {
   }
 
   async reloadGiftcard(request: T.Input<T.ReloadGiftcardRequest>, options?: string | MplusRequestOptions): Promise<T.ReloadGiftcardResponse> {
-    const bodyXml = S.serializeReloadGiftcardBody(request);
     return this.call(
       'reloadGiftcard',
       'ReloadGiftcardResponse',
       'ReloadGiftcardResponse',
-      bodyXml,
+      () => S.serializeReloadGiftcardBody(request),
       D.deserializeReloadGiftcardResponse,
       false,
       options,
@@ -3695,78 +3447,72 @@ export class MplusKassaClient {
   }
 
   async getGiftcardTypes(request: T.Input<T.GetGiftcardTypesRequest>, options?: string | MplusRequestOptions): Promise<T.GiftcardType[]> {
-    const bodyXml = S.serializeGetGiftcardTypesBody(request);
     return (await this.call(
       'getGiftcardTypes',
       'GetGiftcardTypesResponse',
       'GetGiftcardTypesResponse',
-      bodyXml,
+      () => S.serializeGetGiftcardTypesBody(request),
       D.deserializeGetGiftcardTypesResponse,
-      false,
+      true,
       options,
     )).giftcardTypesList;
   }
 
   async getRelationGiftcards(request: T.Input<T.GetRelationGiftcardsRequest>, options?: string | MplusRequestOptions): Promise<T.RelationGiftcard[]> {
-    const bodyXml = S.serializeGetRelationGiftcardsBody(request);
     return (await this.call(
       'getRelationGiftcards',
       'GetRelationGiftcardsResponse',
       'GetRelationGiftcardsResponse',
-      bodyXml,
+      () => S.serializeGetRelationGiftcardsBody(request),
       D.deserializeGetRelationGiftcardsResponse,
-      false,
+      true,
       options,
     )).relationGiftcardList;
   }
 
   async getGiftcard(request: T.Input<T.GetGiftcardRequest>, options?: string | MplusRequestOptions): Promise<T.GetGiftcardResponse> {
-    const bodyXml = S.serializeGetGiftcardBody(request);
     return this.call(
       'getGiftcard',
       'GetGiftcardResponse',
       'GetGiftcardResponse',
-      bodyXml,
+      () => S.serializeGetGiftcardBody(request),
       D.deserializeGetGiftcardResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getGiftcardHistory(request: T.Input<T.GetGiftcardHistoryRequest>, options?: string | MplusRequestOptions): Promise<T.GetGiftcardHistoryResponse> {
-    const bodyXml = S.serializeGetGiftcardHistoryBody(request);
     return this.call(
       'getGiftcardHistory',
       'GetGiftcardHistoryResponse',
       'GetGiftcardHistoryResponse',
-      bodyXml,
+      () => S.serializeGetGiftcardHistoryBody(request),
       D.deserializeGetGiftcardHistoryResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getGiftcards(request: T.Input<T.GetGiftcardsRequest>, options?: string | MplusRequestOptions): Promise<T.GetGiftcard[]> {
-    const bodyXml = S.serializeGetGiftcardsBody(request);
     return (await this.call(
       'getGiftcards',
       'GetGiftcardsResponse',
       'GetGiftcardsResponse',
-      bodyXml,
+      () => S.serializeGetGiftcardsBody(request),
       D.deserializeGetGiftcardsResponse,
-      false,
+      true,
       options,
     )).giftcardList;
   }
 
   async saveGiftcards(request: T.Input<T.SaveGiftcardsRequest>, options?: string | MplusRequestOptions): Promise<T.SaveGiftcardsResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeSaveGiftcardsBody(request);
     return this.call(
       'saveGiftcards',
       'SaveGiftcardsResponse',
       'SaveGiftcardsResponse',
-      bodyXml,
+      () => S.serializeSaveGiftcardsBody(request),
       D.deserializeSaveGiftcardsResponse,
       true,
       options,
@@ -3775,12 +3521,11 @@ export class MplusKassaClient {
 
   async restituteGiftcards(request: T.Input<T.RestituteGiftcardsRequest>, options?: string | MplusRequestOptions): Promise<T.RestituteGiftcardsResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeRestituteGiftcardsBody(request);
     return this.call(
       'restituteGiftcards',
       'RestituteGiftcardsResponse',
       'RestituteGiftcardsResponse',
-      bodyXml,
+      () => S.serializeRestituteGiftcardsBody(request),
       D.deserializeRestituteGiftcardsResponse,
       true,
       options,
@@ -3789,12 +3534,11 @@ export class MplusKassaClient {
 
   async linkGiftcardsToRelation(request: T.Input<T.LinkGiftcardsToRelationRequest>, options?: string | MplusRequestOptions): Promise<T.LinkGiftcardsToRelationResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeLinkGiftcardsToRelationBody(request);
     return this.call(
       'linkGiftcardsToRelation',
       'LinkGiftcardsToRelationResponse',
       'LinkGiftcardsToRelationResponse',
-      bodyXml,
+      () => S.serializeLinkGiftcardsToRelationBody(request),
       D.deserializeLinkGiftcardsToRelationResponse,
       true,
       options,
@@ -3802,78 +3546,72 @@ export class MplusKassaClient {
   }
 
   async getVouchers(request: T.Input<T.GetVouchersRequest>, options?: string | MplusRequestOptions): Promise<T.VoucherView[]> {
-    const bodyXml = S.serializeGetVouchersBody(request);
     return (await this.call(
       'getVouchers',
       'GetVouchersResponse',
       'GetVouchersResponse',
-      bodyXml,
+      () => S.serializeGetVouchersBody(request),
       D.deserializeGetVouchersResponse,
-      false,
+      true,
       options,
     )).voucherViews;
   }
 
   async getVoucher(request: T.Input<T.GetVoucherRequest>, options?: string | MplusRequestOptions): Promise<T.Voucher | undefined> {
-    const bodyXml = S.serializeGetVoucherBody(request);
     return (await this.call(
       'getVoucher',
       'GetVoucherResponse',
       'GetVoucherResponse',
-      bodyXml,
+      () => S.serializeGetVoucherBody(request),
       D.deserializeGetVoucherResponse,
-      false,
+      true,
       options,
     )).voucher;
   }
 
   async getVoucherCategories(request: T.Input<T.GetVoucherCategoriesRequest>, options?: string | MplusRequestOptions): Promise<T.VoucherCategory[]> {
-    const bodyXml = S.serializeGetVoucherCategoriesBody(request);
     return (await this.call(
       'getVoucherCategories',
       'GetVoucherCategoriesResponse',
       'GetVoucherCategoriesResponse',
-      bodyXml,
+      () => S.serializeGetVoucherCategoriesBody(request),
       D.deserializeGetVoucherCategoriesResponse,
-      false,
+      true,
       options,
     )).voucherCategories;
   }
 
   async getVoucherIssuances(request: T.Input<T.GetVoucherIssuancesRequest>, options?: string | MplusRequestOptions): Promise<T.VoucherIssuance[]> {
-    const bodyXml = S.serializeGetVoucherIssuancesBody(request);
     return (await this.call(
       'getVoucherIssuances',
       'GetVoucherIssuancesResponse',
       'GetVoucherIssuancesResponse',
-      bodyXml,
+      () => S.serializeGetVoucherIssuancesBody(request),
       D.deserializeGetVoucherIssuancesResponse,
-      false,
+      true,
       options,
     )).voucherIssuances;
   }
 
   async getVoucherSettings(request: T.Input<T.GetVoucherSettingsRequest>, options?: string | MplusRequestOptions): Promise<T.VoucherSettingsV1[]> {
-    const bodyXml = S.serializeGetVoucherSettingsBody(request);
     return (await this.call(
       'getVoucherSettings',
       'GetVoucherSettingsResponse',
       'GetVoucherSettingsResponse',
-      bodyXml,
+      () => S.serializeGetVoucherSettingsBody(request),
       D.deserializeGetVoucherSettingsResponse,
-      false,
+      true,
       options,
     )).voucherSettingsV1;
   }
 
   async issueVouchers(request: T.Input<T.IssueVouchersRequest>, options?: string | MplusRequestOptions): Promise<T.IssueVouchersResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeIssueVouchersBody(request);
     return this.call(
       'issueVouchers',
       'IssueVouchersResponse',
       'IssueVouchersResponse',
-      bodyXml,
+      () => S.serializeIssueVouchersBody(request),
       D.deserializeIssueVouchersResponse,
       true,
       options,
@@ -3882,12 +3620,11 @@ export class MplusKassaClient {
 
   async issueVoucherExternalScanCodes(request: T.Input<T.IssueVoucherExternalScanCodesRequest>, options?: string | MplusRequestOptions): Promise<T.IssueVoucherExternalScanCodesResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeIssueVoucherExternalScanCodesBody(request);
     return this.call(
       'issueVoucherExternalScanCodes',
       'IssueVoucherExternalScanCodesResponse',
       'IssueVoucherExternalScanCodesResponse',
-      bodyXml,
+      () => S.serializeIssueVoucherExternalScanCodesBody(request),
       D.deserializeIssueVoucherExternalScanCodesResponse,
       true,
       options,
@@ -3895,38 +3632,35 @@ export class MplusKassaClient {
   }
 
   async getVoucherExternalScanCodes(request: T.Input<T.GetVoucherExternalScanCodesRequest>, options?: string | MplusRequestOptions): Promise<T.VoucherExternalScanCode[]> {
-    const bodyXml = S.serializeGetVoucherExternalScanCodesBody(request);
     return (await this.call(
       'getVoucherExternalScanCodes',
       'GetVoucherExternalScanCodesResponse',
       'GetVoucherExternalScanCodesResponse',
-      bodyXml,
+      () => S.serializeGetVoucherExternalScanCodesBody(request),
       D.deserializeGetVoucherExternalScanCodesResponse,
-      false,
+      true,
       options,
     )).scanCodes;
   }
 
   async getRedeemableVoucherIssuances(request: T.Input<T.GetRedeemableVoucherIssuancesRequest>, options?: string | MplusRequestOptions): Promise<T.RedeemableVoucherIssuance[]> {
-    const bodyXml = S.serializeGetRedeemableVoucherIssuancesBody(request);
     return (await this.call(
       'getRedeemableVoucherIssuances',
       'GetRedeemableVoucherIssuancesResponse',
       'GetRedeemableVoucherIssuancesResponse',
-      bodyXml,
+      () => S.serializeGetRedeemableVoucherIssuancesBody(request),
       D.deserializeGetRedeemableVoucherIssuancesResponse,
-      false,
+      true,
       options,
     )).redeemableVoucherIssuances;
   }
 
   async redeemVoucherIssuance(request: T.Input<T.RedeemVoucherIssuanceRequest>, options?: string | MplusRequestOptions): Promise<T.RedeemVoucherIssuanceResponse> {
-    const bodyXml = S.serializeRedeemVoucherIssuanceBody(request);
     return this.call(
       'redeemVoucherIssuance',
       'RedeemVoucherIssuanceResponse',
       'RedeemVoucherIssuanceResponse',
-      bodyXml,
+      () => S.serializeRedeemVoucherIssuanceBody(request),
       D.deserializeRedeemVoucherIssuanceResponse,
       false,
       options,
@@ -3934,12 +3668,11 @@ export class MplusKassaClient {
   }
 
   async reportTurnoverByBranch(request: T.Input<T.ReportTurnoverByBranchRequest>, options?: string | MplusRequestOptions): Promise<T.ReportTurnoverByBranch[]> {
-    const bodyXml = S.serializeReportTurnoverByBranchBody(request);
     return (await this.call(
       'reportTurnoverByBranch',
       'ReportTurnoverByBranchResponse',
       'ReportTurnoverByBranchResponse',
-      bodyXml,
+      () => S.serializeReportTurnoverByBranchBody(request),
       D.deserializeReportTurnoverByBranchResponse,
       false,
       options,
@@ -3947,12 +3680,11 @@ export class MplusKassaClient {
   }
 
   async reportTurnoverByEmployee(request: T.Input<T.ReportTurnoverByEmployeeRequest>, options?: string | MplusRequestOptions): Promise<T.ReportTurnoverByEmployee[]> {
-    const bodyXml = S.serializeReportTurnoverByEmployeeBody(request);
     return (await this.call(
       'reportTurnoverByEmployee',
       'ReportTurnoverByEmployeeResponse',
       'ReportTurnoverByEmployeeResponse',
-      bodyXml,
+      () => S.serializeReportTurnoverByEmployeeBody(request),
       D.deserializeReportTurnoverByEmployeeResponse,
       false,
       options,
@@ -3960,12 +3692,11 @@ export class MplusKassaClient {
   }
 
   async reportTurnoverByActivity(request: T.Input<T.ReportTurnoverByActivityRequest>, options?: string | MplusRequestOptions): Promise<T.ReportTurnoverByActivity[]> {
-    const bodyXml = S.serializeReportTurnoverByActivityBody(request);
     return (await this.call(
       'reportTurnoverByActivity',
       'ReportTurnoverByActivityResponse',
       'ReportTurnoverByActivityResponse',
-      bodyXml,
+      () => S.serializeReportTurnoverByActivityBody(request),
       D.deserializeReportTurnoverByActivityResponse,
       false,
       options,
@@ -3973,12 +3704,11 @@ export class MplusKassaClient {
   }
 
   async reportTurnoverByTurnoverGroup(request: T.Input<T.ReportTurnoverByTurnoverGroupRequest>, options?: string | MplusRequestOptions): Promise<T.ReportTurnoverByTurnoverGroup[]> {
-    const bodyXml = S.serializeReportTurnoverByTurnoverGroupBody(request);
     return (await this.call(
       'reportTurnoverByTurnoverGroup',
       'ReportTurnoverByTurnoverGroupResponse',
       'ReportTurnoverByTurnoverGroupResponse',
-      bodyXml,
+      () => S.serializeReportTurnoverByTurnoverGroupBody(request),
       D.deserializeReportTurnoverByTurnoverGroupResponse,
       false,
       options,
@@ -3986,12 +3716,11 @@ export class MplusKassaClient {
   }
 
   async reportTurnoverByArticle(request: T.Input<T.ReportTurnoverByArticleRequest>, options?: string | MplusRequestOptions): Promise<T.ReportTurnoverByArticle[]> {
-    const bodyXml = S.serializeReportTurnoverByArticleBody(request);
     return (await this.call(
       'reportTurnoverByArticle',
       'ReportTurnoverByArticleResponse',
       'ReportTurnoverByArticleResponse',
-      bodyXml,
+      () => S.serializeReportTurnoverByArticleBody(request),
       D.deserializeReportTurnoverByArticleResponse,
       false,
       options,
@@ -3999,12 +3728,11 @@ export class MplusKassaClient {
   }
 
   async reportHoursByEmployee(request: T.Input<T.ReportHoursByEmployeeRequest>, options?: string | MplusRequestOptions): Promise<T.ReportHoursByEmployee[]> {
-    const bodyXml = S.serializeReportHoursByEmployeeBody(request);
     return (await this.call(
       'reportHoursByEmployee',
       'ReportHoursByEmployeeResponse',
       'ReportHoursByEmployeeResponse',
-      bodyXml,
+      () => S.serializeReportHoursByEmployeeBody(request),
       D.deserializeReportHoursByEmployeeResponse,
       false,
       options,
@@ -4012,12 +3740,11 @@ export class MplusKassaClient {
   }
 
   async reportPaymentMethods(request: T.Input<T.ReportPaymentMethodsRequest>, options?: string | MplusRequestOptions): Promise<T.ReportPaymentMethods[]> {
-    const bodyXml = S.serializeReportPaymentMethodsBody(request);
     return (await this.call(
       'reportPaymentMethods',
       'ReportPaymentMethodsResponse',
       'ReportPaymentMethodsResponse',
-      bodyXml,
+      () => S.serializeReportPaymentMethodsBody(request),
       D.deserializeReportPaymentMethodsResponse,
       false,
       options,
@@ -4025,12 +3752,11 @@ export class MplusKassaClient {
   }
 
   async reportTables(request: T.Input<T.ReportTablesRequest>, options?: string | MplusRequestOptions): Promise<T.ReportTables[]> {
-    const bodyXml = S.serializeReportTablesBody(request);
     return (await this.call(
       'reportTables',
       'ReportTablesResponse',
       'ReportTablesResponse',
-      bodyXml,
+      () => S.serializeReportTablesBody(request),
       D.deserializeReportTablesResponse,
       false,
       options,
@@ -4038,12 +3764,11 @@ export class MplusKassaClient {
   }
 
   async reportCancellations(request: T.Input<T.ReportCancellationsRequest>, options?: string | MplusRequestOptions): Promise<T.ReportCancellations[]> {
-    const bodyXml = S.serializeReportCancellationsBody(request);
     return (await this.call(
       'reportCancellations',
       'ReportCancellationsResponse',
       'ReportCancellationsResponse',
-      bodyXml,
+      () => S.serializeReportCancellationsBody(request),
       D.deserializeReportCancellationsResponse,
       false,
       options,
@@ -4051,12 +3776,11 @@ export class MplusKassaClient {
   }
 
   async reportBPE(request: T.Input<T.ReportBPERequest>, options?: string | MplusRequestOptions): Promise<T.ReportBPE[]> {
-    const bodyXml = S.serializeReportBPEBody(request);
     return (await this.call(
       'reportBPE',
       'ReportBPEResponse',
       'ReportBPEResponse',
-      bodyXml,
+      () => S.serializeReportBPEBody(request),
       D.deserializeReportBPEResponse,
       false,
       options,
@@ -4064,12 +3788,11 @@ export class MplusKassaClient {
   }
 
   async reportBranchPerformance(request: T.Input<T.ReportBranchPerformanceRequest>, options?: string | MplusRequestOptions): Promise<T.ReportBranchPerformance[]> {
-    const bodyXml = S.serializeReportBranchPerformanceBody(request);
     return (await this.call(
       'reportBranchPerformance',
       'ReportBranchPerformanceResponse',
       'ReportBranchPerformanceResponse',
-      bodyXml,
+      () => S.serializeReportBranchPerformanceBody(request),
       D.deserializeReportBranchPerformanceResponse,
       false,
       options,
@@ -4077,12 +3800,11 @@ export class MplusKassaClient {
   }
 
   async reportAverageSpending(request: T.Input<T.ReportAverageSpendingRequest>, options?: string | MplusRequestOptions): Promise<T.ReportAverageSpending[]> {
-    const bodyXml = S.serializeReportAverageSpendingBody(request);
     return (await this.call(
       'reportAverageSpending',
       'ReportAverageSpendingResponse',
       'ReportAverageSpendingResponse',
-      bodyXml,
+      () => S.serializeReportAverageSpendingBody(request),
       D.deserializeReportAverageSpendingResponse,
       false,
       options,
@@ -4090,12 +3812,11 @@ export class MplusKassaClient {
   }
 
   async reportTurnover(request: T.Input<T.ReportTurnoverRequest>, options?: string | MplusRequestOptions): Promise<T.ReportTurnover[]> {
-    const bodyXml = S.serializeReportTurnoverBody(request);
     return (await this.call(
       'reportTurnover',
       'ReportTurnoverResponse',
       'ReportTurnoverResponse',
-      bodyXml,
+      () => S.serializeReportTurnoverBody(request),
       D.deserializeReportTurnoverResponse,
       false,
       options,
@@ -4103,12 +3824,11 @@ export class MplusKassaClient {
   }
 
   async reportPaymentMethodDetails(request: T.Input<T.ReportPaymentMethodDetailsRequest>, options?: string | MplusRequestOptions): Promise<T.ReportPaymentSource[] | undefined> {
-    const bodyXml = S.serializeReportPaymentMethodDetailsBody(request);
     return (await this.call(
       'reportPaymentMethodDetails',
       'ReportPaymentMethodDetailsResponse',
       'ReportPaymentMethodDetailsResponse',
-      bodyXml,
+      () => S.serializeReportPaymentMethodDetailsBody(request),
       D.deserializeReportPaymentMethodDetailsResponse,
       false,
       options,
@@ -4116,12 +3836,11 @@ export class MplusKassaClient {
   }
 
   async reportPrintableFinancialTotals(request: T.Input<T.ReportPrintableFinancialTotalsRequest>, options?: string | MplusRequestOptions): Promise<T.ReportPrintableFinancialTotalsLine[]> {
-    const bodyXml = S.serializeReportPrintableFinancialTotalsBody(request);
     return (await this.call(
       'reportPrintableFinancialTotals',
       'ReportPrintableFinancialTotalsResponse',
       'ReportPrintableFinancialTotalsResponse',
-      bodyXml,
+      () => S.serializeReportPrintableFinancialTotalsBody(request),
       D.deserializeReportPrintableFinancialTotalsResponse,
       false,
       options,
@@ -4129,12 +3848,11 @@ export class MplusKassaClient {
   }
 
   async reportArticlePerformance(request: T.Input<T.ReportArticlePerformanceRequest>, options?: string | MplusRequestOptions): Promise<T.ReportArticlePerformance[]> {
-    const bodyXml = S.serializeReportArticlePerformanceBody(request);
     return (await this.call(
       'reportArticlePerformance',
       'ReportArticlePerformanceResponse',
       'ReportArticlePerformanceResponse',
-      bodyXml,
+      () => S.serializeReportArticlePerformanceBody(request),
       D.deserializeReportArticlePerformanceResponse,
       false,
       options,
@@ -4143,12 +3861,11 @@ export class MplusKassaClient {
 
   async registerTimelineEvents(request: T.Input<T.RegisterTimelineEventsRequest>, options?: string | MplusRequestOptions): Promise<T.RegisterTimelineEventsResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeRegisterTimelineEventsBody(request);
     return this.call(
       'registerTimelineEvents',
       'RegisterTimelineEventsResponse',
       'RegisterTimelineEventsResponse',
-      bodyXml,
+      () => S.serializeRegisterTimelineEventsBody(request),
       D.deserializeRegisterTimelineEventsResponse,
       true,
       options,
@@ -4156,92 +3873,85 @@ export class MplusKassaClient {
   }
 
   async getTimelineEvents(request: T.Input<T.GetTimelineEventsRequest>, options?: string | MplusRequestOptions): Promise<T.TimelineEvent[]> {
-    const bodyXml = S.serializeGetTimelineEventsBody(request);
     return (await this.call(
       'getTimelineEvents',
       'GetTimelineEventsResponse',
       'GetTimelineEventsResponse',
-      bodyXml,
+      () => S.serializeGetTimelineEventsBody(request),
       D.deserializeGetTimelineEventsResponse,
-      false,
+      true,
       options,
     )).events;
   }
 
   /** Returns per timeline event type the unique meta values currently in use. */
   async getTimelineEventMeta(request: T.Input<T.GetTimelineEventMetaRequest>, options?: string | MplusRequestOptions): Promise<T.TimelineEventMetaValues[]> {
-    const bodyXml = S.serializeGetTimelineEventMetaBody(request);
     return (await this.call(
       'getTimelineEventMeta',
       'GetTimelineEventMetaResponse',
       'GetTimelineEventMetaResponse',
-      bodyXml,
+      () => S.serializeGetTimelineEventMetaBody(request),
       D.deserializeGetTimelineEventMetaResponse,
-      false,
+      true,
       options,
     )).metaValuesList;
   }
 
   async getReportQuerySources(request: T.Input<T.GetReportQuerySourcesRequest>, options?: string | MplusRequestOptions): Promise<T.GetReportQuerySourcesResponse> {
-    const bodyXml = S.serializeGetReportQuerySourcesBody(request);
     return this.call(
       'getReportQuerySources',
       'GetReportQuerySourcesResponse',
       'GetReportQuerySourcesResponse',
-      bodyXml,
+      () => S.serializeGetReportQuerySourcesBody(request),
       D.deserializeGetReportQuerySourcesResponse,
-      false,
+      true,
       options,
     );
   }
 
   /** returns the presets the employee may run. `InputsSchema` of a preset is the JSON schema of the `inputsJson` of executeReportPreset. */
   async getReportPresets(request: T.Input<T.GetReportPresetsRequest>, options?: string | MplusRequestOptions): Promise<T.GetReportPresetsResponse> {
-    const bodyXml = S.serializeGetReportPresetsBody(request);
     return this.call(
       'getReportPresets',
       'GetReportPresetsResponse',
       'GetReportPresetsResponse',
-      bodyXml,
+      () => S.serializeGetReportPresetsBody(request),
       D.deserializeGetReportPresetsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getDashboards(request: T.Input<T.GetDashboardsRequest>, options?: string | MplusRequestOptions): Promise<T.GetDashboardsResponse> {
-    const bodyXml = S.serializeGetDashboardsBody(request);
     return this.call(
       'getDashboards',
       'GetDashboardsResponse',
       'GetDashboardsResponse',
-      bodyXml,
+      () => S.serializeGetDashboardsBody(request),
       D.deserializeGetDashboardsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getDashboard(request: T.Input<T.GetDashboardRequest>, options?: string | MplusRequestOptions): Promise<T.GetDashboardResponse> {
-    const bodyXml = S.serializeGetDashboardBody(request);
     return this.call(
       'getDashboard',
       'GetDashboardResponse',
       'GetDashboardResponse',
-      bodyXml,
+      () => S.serializeGetDashboardBody(request),
       D.deserializeGetDashboardResponse,
-      false,
+      true,
       options,
     );
   }
 
   async saveDashboard(request: T.Input<T.SaveDashboardRequest>, options?: string | MplusRequestOptions): Promise<T.SaveDashboardResponse> {
-    const bodyXml = S.serializeSaveDashboardBody(request);
     return this.call(
       'saveDashboard',
       'SaveDashboardResponse',
       'SaveDashboardResponse',
-      bodyXml,
+      () => S.serializeSaveDashboardBody(request),
       D.deserializeSaveDashboardResponse,
       false,
       options,
@@ -4249,12 +3959,11 @@ export class MplusKassaClient {
   }
 
   async deleteDashboard(request: T.Input<T.DeleteDashboardRequest>, options?: string | MplusRequestOptions): Promise<T.DeleteDashboardResponse> {
-    const bodyXml = S.serializeDeleteDashboardBody(request);
     return this.call(
       'deleteDashboard',
       'DeleteDashboardResponse',
       'DeleteDashboardResponse',
-      bodyXml,
+      () => S.serializeDeleteDashboardBody(request),
       D.deserializeDeleteDashboardResponse,
       false,
       options,
@@ -4262,12 +3971,11 @@ export class MplusKassaClient {
   }
 
   async updateDashboardOrder(request: T.Input<T.UpdateDashboardOrderRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateDashboardOrderResponse> {
-    const bodyXml = S.serializeUpdateDashboardOrderBody(request);
     return this.call(
       'updateDashboardOrder',
       'UpdateDashboardOrderResponse',
       'UpdateDashboardOrderResponse',
-      bodyXml,
+      () => S.serializeUpdateDashboardOrderBody(request),
       D.deserializeUpdateDashboardOrderResponse,
       false,
       options,
@@ -4275,12 +3983,11 @@ export class MplusKassaClient {
   }
 
   async executeReportQueries(request: T.Input<T.ExecuteReportQueriesRequest>, options?: string | MplusRequestOptions): Promise<T.ExecuteReportQueriesResponse> {
-    const bodyXml = S.serializeExecuteReportQueriesBody(request);
     return this.call(
       'executeReportQueries',
       'ExecuteReportQueriesResponse',
       'ExecuteReportQueriesResponse',
-      bodyXml,
+      () => S.serializeExecuteReportQueriesBody(request),
       D.deserializeExecuteReportQueriesResponse,
       false,
       options,
@@ -4288,12 +3995,11 @@ export class MplusKassaClient {
   }
 
   async assembleReport(request: T.Input<T.AssembleReportRequest>, options?: string | MplusRequestOptions): Promise<T.AssembleReportResponse> {
-    const bodyXml = S.serializeAssembleReportBody(request);
     return this.call(
       'assembleReport',
       'AssembleReportResponse',
       'AssembleReportResponse',
-      bodyXml,
+      () => S.serializeAssembleReportBody(request),
       D.deserializeAssembleReportResponse,
       false,
       options,
@@ -4302,12 +4008,11 @@ export class MplusKassaClient {
 
   /** executes an authorized preset with the given inputs. */
   async executeReportPreset(request: T.Input<T.ExecuteReportPresetRequest>, options?: string | MplusRequestOptions): Promise<T.ExecuteReportPresetResponse> {
-    const bodyXml = S.serializeExecuteReportPresetBody(request);
     return this.call(
       'executeReportPreset',
       'ExecuteReportPresetResponse',
       'ExecuteReportPresetResponse',
-      bodyXml,
+      () => S.serializeExecuteReportPresetBody(request),
       D.deserializeExecuteReportPresetResponse,
       false,
       options,
@@ -4315,26 +4020,24 @@ export class MplusKassaClient {
   }
 
   async getSalesRepeatTemplates(request: T.Input<T.GetSalesRepeatTemplatesRequest>, options?: string | MplusRequestOptions): Promise<T.SalesRepeatTemplate[]> {
-    const bodyXml = S.serializeGetSalesRepeatTemplatesBody(request);
     return (await this.call(
       'getSalesRepeatTemplates',
       'GetSalesRepeatTemplatesResponse',
       'GetSalesRepeatTemplatesResponse',
-      bodyXml,
+      () => S.serializeGetSalesRepeatTemplatesBody(request),
       D.deserializeGetSalesRepeatTemplatesResponse,
-      false,
+      true,
       options,
     )).salesRepeatTemplateList;
   }
 
   async saveSalesRepeatTemplate(request: T.Input<T.SaveSalesRepeatTemplateRequest>, options?: string | MplusRequestOptions): Promise<T.SaveSalesRepeatTemplateResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeSaveSalesRepeatTemplateBody(request);
     return this.call(
       'saveSalesRepeatTemplate',
       'SaveSalesRepeatTemplateResponse',
       'SaveSalesRepeatTemplateResponse',
-      bodyXml,
+      () => S.serializeSaveSalesRepeatTemplateBody(request),
       D.deserializeSaveSalesRepeatTemplateResponse,
       true,
       options,
@@ -4343,12 +4046,11 @@ export class MplusKassaClient {
 
   async pauseSalesRepeatTemplates(request: T.Input<T.PauseSalesRepeatTemplatesRequest>, options?: string | MplusRequestOptions): Promise<T.PauseSalesRepeatTemplatesResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializePauseSalesRepeatTemplatesBody(request);
     return this.call(
       'pauseSalesRepeatTemplates',
       'PauseSalesRepeatTemplatesResponse',
       'PauseSalesRepeatTemplatesResponse',
-      bodyXml,
+      () => S.serializePauseSalesRepeatTemplatesBody(request),
       D.deserializePauseSalesRepeatTemplatesResponse,
       true,
       options,
@@ -4357,12 +4059,11 @@ export class MplusKassaClient {
 
   async restartSalesRepeatTemplates(request: T.Input<T.RestartSalesRepeatTemplatesRequest>, options?: string | MplusRequestOptions): Promise<T.RestartSalesRepeatTemplatesResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeRestartSalesRepeatTemplatesBody(request);
     return this.call(
       'restartSalesRepeatTemplates',
       'RestartSalesRepeatTemplatesResponse',
       'RestartSalesRepeatTemplatesResponse',
-      bodyXml,
+      () => S.serializeRestartSalesRepeatTemplatesBody(request),
       D.deserializeRestartSalesRepeatTemplatesResponse,
       true,
       options,
@@ -4371,12 +4072,11 @@ export class MplusKassaClient {
 
   async stopSalesRepeatTemplates(request: T.Input<T.StopSalesRepeatTemplatesRequest>, options?: string | MplusRequestOptions): Promise<T.StopSalesRepeatTemplatesResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeStopSalesRepeatTemplatesBody(request);
     return this.call(
       'stopSalesRepeatTemplates',
       'StopSalesRepeatTemplatesResponse',
       'StopSalesRepeatTemplatesResponse',
-      bodyXml,
+      () => S.serializeStopSalesRepeatTemplatesBody(request),
       D.deserializeStopSalesRepeatTemplatesResponse,
       true,
       options,
@@ -4384,25 +4084,23 @@ export class MplusKassaClient {
   }
 
   async getSalesObjectsBySalesRepeatTemplates(request: T.Input<T.GetSalesObjectsBySalesRepeatTemplatesRequest>, options?: string | MplusRequestOptions): Promise<T.RepeatTemplateSalesObject[]> {
-    const bodyXml = S.serializeGetSalesObjectsBySalesRepeatTemplatesBody(request);
     return (await this.call(
       'getSalesObjectsBySalesRepeatTemplates',
       'GetSalesObjectsBySalesRepeatTemplatesResponse',
       'GetSalesObjectsBySalesRepeatTemplatesResponse',
-      bodyXml,
+      () => S.serializeGetSalesObjectsBySalesRepeatTemplatesBody(request),
       D.deserializeGetSalesObjectsBySalesRepeatTemplatesResponse,
-      false,
+      true,
       options,
     )).repeatTemplateList;
   }
 
   async createSalesObjectsBySalesRepeatTemplate(request: T.Input<T.CreateSalesObjectsBySalesRepeatTemplateRequest>, options?: string | MplusRequestOptions): Promise<T.GeneratedSalesObject[]> {
-    const bodyXml = S.serializeCreateSalesObjectsBySalesRepeatTemplateBody(request);
     return (await this.call(
       'createSalesObjectsBySalesRepeatTemplate',
       'CreateSalesObjectsBySalesRepeatTemplateResponse',
       'CreateSalesObjectsBySalesRepeatTemplateResponse',
-      bodyXml,
+      () => S.serializeCreateSalesObjectsBySalesRepeatTemplateBody(request),
       D.deserializeCreateSalesObjectsBySalesRepeatTemplateResponse,
       false,
       options,
@@ -4410,12 +4108,11 @@ export class MplusKassaClient {
   }
 
   async performBpeBudgetChecks(request: T.Input<T.PerformBpeBudgetChecksRequest>, options?: string | MplusRequestOptions): Promise<T.PerformBpeBudgetChecksResponse> {
-    const bodyXml = S.serializePerformBpeBudgetChecksBody(request);
     return this.call(
       'performBpeBudgetChecks',
       'PerformBpeBudgetChecksResponse',
       'PerformBpeBudgetChecksResponse',
-      bodyXml,
+      () => S.serializePerformBpeBudgetChecksBody(request),
       D.deserializePerformBpeBudgetChecksResponse,
       false,
       options,
@@ -4423,14 +4120,13 @@ export class MplusKassaClient {
   }
 
   async getTicketCounterSales(request: T.Input<T.GetTicketCounterSalesRequest>, options?: string | MplusRequestOptions): Promise<T.TicketCounterSale[]> {
-    const bodyXml = S.serializeGetTicketCounterSalesBody(request);
     return (await this.call(
       'getTicketCounterSales',
       'GetTicketCounterSalesResponse',
       'GetTicketCounterSalesResponse',
-      bodyXml,
+      () => S.serializeGetTicketCounterSalesBody(request),
       D.deserializeGetTicketCounterSalesResponse,
-      false,
+      true,
       options,
     )).ticketCounterSaleList;
   }
@@ -4445,78 +4141,72 @@ export class MplusKassaClient {
   }
 
   async getSalePromotions(request: T.Input<T.GetSalePromotionsRequest>, options?: string | MplusRequestOptions): Promise<T.SalePromotions[]> {
-    const bodyXml = S.serializeGetSalePromotionsBody(request);
     return (await this.call(
       'getSalePromotions',
       'GetSalePromotionsResponse',
       'GetSalePromotionsResponse',
-      bodyXml,
+      () => S.serializeGetSalePromotionsBody(request),
       D.deserializeGetSalePromotionsResponse,
-      false,
+      true,
       options,
     )).salePromotionsList;
   }
 
   async getPaymentMethods(options?: string | MplusRequestOptions): Promise<T.PaymentMethod[]> {
-    const bodyXml = S.serializeGetPaymentMethodsBody();
     return (await this.call(
       'getPaymentMethods',
       'GetPaymentMethodsResponse',
       'GetPaymentMethodsResponse',
-      bodyXml,
+      () => S.serializeGetPaymentMethodsBody(),
       D.deserializeGetPaymentMethodsResponse,
-      false,
+      true,
       options,
     )).paymentMethodList;
   }
 
   async getPaymentMethodsV2(request: T.Input<T.GetPaymentMethodsRequest>, options?: string | MplusRequestOptions): Promise<T.PaymentMethod[]> {
-    const bodyXml = S.serializeGetPaymentMethodsV2Body(request);
     return (await this.call(
       'getPaymentMethodsV2',
       'GetPaymentMethodsResponse',
       'GetPaymentMethodsResponse',
-      bodyXml,
+      () => S.serializeGetPaymentMethodsV2Body(request),
       D.deserializeGetPaymentMethodsResponse,
-      false,
+      true,
       options,
     )).paymentMethodList;
   }
 
   async getAvailablePaymentMethods(terminal?: T.Input<T.Terminal>, options?: string | MplusRequestOptions): Promise<T.PaymentMethod[]> {
-    const bodyXml = S.serializeGetAvailablePaymentMethodsBody(terminal);
     return (await this.call(
       'getAvailablePaymentMethods',
       'GetAvailablePaymentMethodsResponse',
       'GetAvailablePaymentMethodsResponse',
-      bodyXml,
+      () => S.serializeGetAvailablePaymentMethodsBody(terminal),
       D.deserializeGetAvailablePaymentMethodsResponse,
-      false,
+      true,
       options,
     )).paymentMethodList;
   }
 
   async getAvailablePaymentMethodsV2(request: T.Input<T.GetAvailablePaymentMethodsV2Request>, options?: string | MplusRequestOptions): Promise<T.PaymentMethod[]> {
-    const bodyXml = S.serializeGetAvailablePaymentMethodsV2Body(request);
     return (await this.call(
       'getAvailablePaymentMethodsV2',
       'GetAvailablePaymentMethodsResponse',
       'GetAvailablePaymentMethodsResponse',
-      bodyXml,
+      () => S.serializeGetAvailablePaymentMethodsV2Body(request),
       D.deserializeGetAvailablePaymentMethodsResponse,
-      false,
+      true,
       options,
     )).paymentMethodList;
   }
 
   /** The paymentList inside order is ignored by this method and is retained for backwards compatibility. To create an order and register payments, use createOrderV3 and supply paymentList at request level. */
   async createOrder(order?: T.Input<T.Order>, options?: string | MplusRequestOptions): Promise<T.CreateOrderResponse> {
-    const bodyXml = S.serializeCreateOrderBody(order);
     return this.call(
       'createOrder',
       'CreateOrderResponse',
       'CreateOrderResponse',
-      bodyXml,
+      () => S.serializeCreateOrderBody(order),
       D.deserializeCreateOrderResponse,
       false,
       options,
@@ -4525,12 +4215,11 @@ export class MplusKassaClient {
 
   /** The paymentList inside order is ignored by this method and is retained for backwards compatibility. To create an order and register payments, use createOrderV3 and supply paymentList at request level. */
   async createOrderV2(request: T.Input<T.CreateOrderV2Request>, options?: string | MplusRequestOptions): Promise<T.CreateOrderV2Response> {
-    const bodyXml = S.serializeCreateOrderV2Body(request);
     return this.call(
       'createOrderV2',
       'CreateOrderV2Response',
       'CreateOrderV2Response',
-      bodyXml,
+      () => S.serializeCreateOrderV2Body(request),
       D.deserializeCreateOrderV2Response,
       false,
       options,
@@ -4539,12 +4228,11 @@ export class MplusKassaClient {
 
   async createOrderV3(request: T.Input<T.CreateOrderV3Request>, options?: string | MplusRequestOptions): Promise<T.CreateOrderV3Response> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeCreateOrderV3Body(request);
     return this.call(
       'createOrderV3',
       'CreateOrderV3Response',
       'CreateOrderV3Response',
-      bodyXml,
+      () => S.serializeCreateOrderV3Body(request),
       D.deserializeCreateOrderV3Response,
       true,
       options,
@@ -4552,12 +4240,11 @@ export class MplusKassaClient {
   }
 
   async payOrder(request: T.Input<T.PayOrderRequest>, options?: string | MplusRequestOptions): Promise<T.PayOrderResponse> {
-    const bodyXml = S.serializePayOrderBody(request);
     return this.call(
       'payOrder',
       'PayOrderResponse',
       'PayOrderResponse',
-      bodyXml,
+      () => S.serializePayOrderBody(request),
       D.deserializePayOrderResponse,
       false,
       options,
@@ -4566,12 +4253,11 @@ export class MplusKassaClient {
 
   async payOrderV2(request: T.Input<T.PayOrderV2Request>, options?: string | MplusRequestOptions): Promise<T.PayOrderV2Response> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializePayOrderV2Body(request);
     return this.call(
       'payOrderV2',
       'PayOrderV2Response',
       'PayOrderV2Response',
-      bodyXml,
+      () => S.serializePayOrderV2Body(request),
       D.deserializePayOrderV2Response,
       true,
       options,
@@ -4579,12 +4265,11 @@ export class MplusKassaClient {
   }
 
   async payTableOrder(params: { terminal?: T.Input<T.Terminal>; order?: T.Input<T.Order>; paymentList?: T.Input<T.Payment>[] }, options?: string | MplusRequestOptions): Promise<T.PayTableOrderResponse> {
-    const bodyXml = S.serializePayTableOrderBody(params);
     return this.call(
       'payTableOrder',
       'PayTableOrderResponse',
       'PayTableOrderResponse',
-      bodyXml,
+      () => S.serializePayTableOrderBody(params),
       D.deserializePayTableOrderResponse,
       false,
       options,
@@ -4592,12 +4277,11 @@ export class MplusKassaClient {
   }
 
   async payTableOrderV2(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.PayTableOrderRequest> }, options?: string | MplusRequestOptions): Promise<T.PayTableOrderResponse> {
-    const bodyXml = S.serializePayTableOrderV2Body(params);
     return this.call(
       'payTableOrderV2',
       'PayTableOrderResponse',
       'PayTableOrderResponse',
-      bodyXml,
+      () => S.serializePayTableOrderV2Body(params),
       D.deserializePayTableOrderResponse,
       false,
       options,
@@ -4605,12 +4289,11 @@ export class MplusKassaClient {
   }
 
   async prepayTableOrder(params: { terminal?: T.Input<T.Terminal>; order?: T.Input<T.Order>; paymentList?: T.Input<T.Payment>[]; prepayAmount?: number }, options?: string | MplusRequestOptions): Promise<T.PrepayTableOrderResponse> {
-    const bodyXml = S.serializePrepayTableOrderBody(params);
     return this.call(
       'prepayTableOrder',
       'PrepayTableOrderResponse',
       'PrepayTableOrderResponse',
-      bodyXml,
+      () => S.serializePrepayTableOrderBody(params),
       D.deserializePrepayTableOrderResponse,
       false,
       options,
@@ -4618,12 +4301,11 @@ export class MplusKassaClient {
   }
 
   async prepayTableOrderV2(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.PrepayTableOrderRequest> }, options?: string | MplusRequestOptions): Promise<T.PrepayTableOrderResponse> {
-    const bodyXml = S.serializePrepayTableOrderV2Body(params);
     return this.call(
       'prepayTableOrderV2',
       'PrepayTableOrderResponse',
       'PrepayTableOrderResponse',
-      bodyXml,
+      () => S.serializePrepayTableOrderV2Body(params),
       D.deserializePrepayTableOrderResponse,
       false,
       options,
@@ -4631,14 +4313,13 @@ export class MplusKassaClient {
   }
 
   async getOrdersByExtOrderIds(request: T.Input<T.GetOrdersByExtOrderIdsRequest>, options?: string | MplusRequestOptions): Promise<T.Order[]> {
-    const bodyXml = S.serializeGetOrdersByExtOrderIdsBody(request);
     return (await this.call(
       'getOrdersByExtOrderIds',
       'GetOrdersByExtOrderIdsResponse',
       'GetOrdersByExtOrderIdsResponse',
-      bodyXml,
+      () => S.serializeGetOrdersByExtOrderIdsBody(request),
       D.deserializeGetOrdersByExtOrderIdsResponse,
-      false,
+      true,
       options,
     )).orderList;
   }
@@ -4653,14 +4334,13 @@ export class MplusKassaClient {
   }
 
   async getProposals(request: T.Input<T.GetProposalsRequest>, options?: string | MplusRequestOptions): Promise<T.Proposal[]> {
-    const bodyXml = S.serializeGetProposalsBody(request);
     return (await this.call(
       'getProposals',
       'GetProposalsResponse',
       'GetProposalsResponse',
-      bodyXml,
+      () => S.serializeGetProposalsBody(request),
       D.deserializeGetProposalsResponse,
-      false,
+      true,
       options,
     )).proposalList;
   }
@@ -4675,25 +4355,23 @@ export class MplusKassaClient {
   }
 
   async getProposal(proposalId: string, options?: string | MplusRequestOptions): Promise<T.GetProposalResponse> {
-    const bodyXml = S.serializeGetProposalBody(proposalId);
     return this.call(
       'getProposal',
       'GetProposalResponse',
       'GetProposalResponse',
-      bodyXml,
+      () => S.serializeGetProposalBody(proposalId),
       D.deserializeGetProposalResponse,
-      false,
+      true,
       options,
     );
   }
 
   async saveProposal(proposal: T.Input<T.Proposal>, options?: string | MplusRequestOptions): Promise<T.SaveProposalResponse> {
-    const bodyXml = S.serializeSaveProposalBody(proposal);
     return this.call(
       'saveProposal',
       'SaveProposalResponse',
       'SaveProposalResponse',
-      bodyXml,
+      () => S.serializeSaveProposalBody(proposal),
       D.deserializeSaveProposalResponse,
       false,
       options,
@@ -4701,12 +4379,11 @@ export class MplusKassaClient {
   }
 
   async cancelProposal(proposalId: string, options?: string | MplusRequestOptions): Promise<T.CancelProposalResponse> {
-    const bodyXml = S.serializeCancelProposalBody(proposalId);
     return this.call(
       'cancelProposal',
       'CancelProposalResponse',
       'CancelProposalResponse',
-      bodyXml,
+      () => S.serializeCancelProposalBody(proposalId),
       D.deserializeCancelProposalResponse,
       false,
       options,
@@ -4714,12 +4391,11 @@ export class MplusKassaClient {
   }
 
   async createOrderFromProposal(proposalId: string, options?: string | MplusRequestOptions): Promise<T.CreateOrderFromProposalResponse> {
-    const bodyXml = S.serializeCreateOrderFromProposalBody(proposalId);
     return this.call(
       'createOrderFromProposal',
       'CreateOrderFromProposalResponse',
       'CreateOrderFromProposalResponse',
-      bodyXml,
+      () => S.serializeCreateOrderFromProposalBody(proposalId),
       D.deserializeCreateOrderFromProposalResponse,
       false,
       options,
@@ -4727,12 +4403,11 @@ export class MplusKassaClient {
   }
 
   async createInvoiceFromProposal(proposalId: string, options?: string | MplusRequestOptions): Promise<T.CreateInvoiceFromProposalResponse> {
-    const bodyXml = S.serializeCreateInvoiceFromProposalBody(proposalId);
     return this.call(
       'createInvoiceFromProposal',
       'CreateInvoiceFromProposalResponse',
       'CreateInvoiceFromProposalResponse',
-      bodyXml,
+      () => S.serializeCreateInvoiceFromProposalBody(proposalId),
       D.deserializeCreateInvoiceFromProposalResponse,
       false,
       options,
@@ -4740,14 +4415,13 @@ export class MplusKassaClient {
   }
 
   async getOrdersByReceipts(request: T.Input<T.GetOrdersByReceiptsRequest>, options?: string | MplusRequestOptions): Promise<T.Order[]> {
-    const bodyXml = S.serializeGetOrdersByReceiptsBody(request);
     return (await this.call(
       'getOrdersByReceipts',
       'GetOrdersByReceiptsResponse',
       'GetOrdersByReceiptsResponse',
-      bodyXml,
+      () => S.serializeGetOrdersByReceiptsBody(request),
       D.deserializeGetOrdersByReceiptsResponse,
-      false,
+      true,
       options,
     )).orderList;
   }
@@ -4762,27 +4436,25 @@ export class MplusKassaClient {
   }
 
   async getCurrentTableOrders(request: T.Input<T.GetCurrentTableOrdersRequest>, options?: string | MplusRequestOptions): Promise<T.Order[]> {
-    const bodyXml = S.serializeGetCurrentTableOrdersBody(request);
     return (await this.call(
       'getCurrentTableOrders',
       'GetCurrentTableOrdersResponse',
       'GetCurrentTableOrdersResponse',
-      bodyXml,
+      () => S.serializeGetCurrentTableOrdersBody(request),
       D.deserializeGetCurrentTableOrdersResponse,
-      false,
+      true,
       options,
     )).orderList;
   }
 
   async getOrders(request: T.Input<T.GetOrdersRequest>, options?: string | MplusRequestOptions): Promise<T.Order[]> {
-    const bodyXml = S.serializeGetOrdersBody(request);
     return (await this.call(
       'getOrders',
       'GetOrdersResponse',
       'GetOrdersResponse',
-      bodyXml,
+      () => S.serializeGetOrdersBody(request),
       D.deserializeGetOrdersResponse,
-      false,
+      true,
       options,
     )).orderList;
   }
@@ -4797,12 +4469,11 @@ export class MplusKassaClient {
   }
 
   async determineContractLines(request: T.Input<T.DetermineContractLinesRequest>, options?: string | MplusRequestOptions): Promise<T.Line[]> {
-    const bodyXml = S.serializeDetermineContractLinesBody(request);
     return (await this.call(
       'determineContractLines',
       'DetermineContractLinesResponse',
       'DetermineContractLinesResponse',
-      bodyXml,
+      () => S.serializeDetermineContractLinesBody(request),
       D.deserializeDetermineContractLinesResponse,
       false,
       options,
@@ -4812,12 +4483,11 @@ export class MplusKassaClient {
   /** use to create an invoice from one or more packing slips. */
   async createInvoiceFromPackingSlips(request: T.Input<T.CreateInvoiceFromPackingSlipsRequest>, options?: string | MplusRequestOptions): Promise<T.CreateInvoiceFromPackingSlipsResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeCreateInvoiceFromPackingSlipsBody(request);
     return this.call(
       'createInvoiceFromPackingSlips',
       'CreateInvoiceFromPackingSlipsResponse',
       'CreateInvoiceFromPackingSlipsResponse',
-      bodyXml,
+      () => S.serializeCreateInvoiceFromPackingSlipsBody(request),
       D.deserializeCreateInvoiceFromPackingSlipsResponse,
       true,
       options,
@@ -4825,26 +4495,24 @@ export class MplusKassaClient {
   }
 
   async getCashCountInfo(request: T.Input<T.GetCashCountInfoRequest>, options?: string | MplusRequestOptions): Promise<T.CashCountInfo | undefined> {
-    const bodyXml = S.serializeGetCashCountInfoBody(request);
     return (await this.call(
       'getCashCountInfo',
       'GetCashCountInfoResponse',
       'GetCashCountInfoResponse',
-      bodyXml,
+      () => S.serializeGetCashCountInfoBody(request),
       D.deserializeGetCashCountInfoResponse,
-      false,
+      true,
       options,
     )).cashCountInfo;
   }
 
   async saveCashCount(request: T.Input<T.SaveCashCountRequest>, options?: string | MplusRequestOptions): Promise<T.SaveCashCountResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeSaveCashCountBody(request);
     return this.call(
       'saveCashCount',
       'SaveCashCountResponse',
       'SaveCashCountResponse',
-      bodyXml,
+      () => S.serializeSaveCashCountBody(request),
       D.deserializeSaveCashCountResponse,
       true,
       options,
@@ -4853,12 +4521,11 @@ export class MplusKassaClient {
 
   async processInvoice(request: T.Input<T.ProcessInvoiceRequest>, options?: string | MplusRequestOptions): Promise<T.ProcessInvoiceResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeProcessInvoiceBody(request);
     return this.call(
       'processInvoice',
       'ProcessInvoiceResponse',
       'ProcessInvoiceResponse',
-      bodyXml,
+      () => S.serializeProcessInvoiceBody(request),
       D.deserializeProcessInvoiceResponse,
       true,
       options,
@@ -4867,12 +4534,11 @@ export class MplusKassaClient {
 
   async processProposal(request: T.Input<T.ProcessProposalRequest>, options?: string | MplusRequestOptions): Promise<T.ProcessProposalResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeProcessProposalBody(request);
     return this.call(
       'processProposal',
       'ProcessProposalResponse',
       'ProcessProposalResponse',
-      bodyXml,
+      () => S.serializeProcessProposalBody(request),
       D.deserializeProcessProposalResponse,
       true,
       options,
@@ -4881,12 +4547,11 @@ export class MplusKassaClient {
 
   async processOrder(request: T.Input<T.ProcessOrderRequest>, options?: string | MplusRequestOptions): Promise<T.ProcessOrderResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeProcessOrderBody(request);
     return this.call(
       'processOrder',
       'ProcessOrderResponse',
       'ProcessOrderResponse',
-      bodyXml,
+      () => S.serializeProcessOrderBody(request),
       D.deserializeProcessOrderResponse,
       true,
       options,
@@ -4894,12 +4559,11 @@ export class MplusKassaClient {
   }
 
   async createInvoiceReminders(request: T.Input<T.CreateInvoiceRemindersRequest>, options?: string | MplusRequestOptions): Promise<T.CreateInvoiceRemindersResponse> {
-    const bodyXml = S.serializeCreateInvoiceRemindersBody(request);
     return this.call(
       'createInvoiceReminders',
       'CreateInvoiceRemindersResponse',
       'CreateInvoiceRemindersResponse',
-      bodyXml,
+      () => S.serializeCreateInvoiceRemindersBody(request),
       D.deserializeCreateInvoiceRemindersResponse,
       false,
       options,
@@ -4907,14 +4571,13 @@ export class MplusKassaClient {
   }
 
   async getInvoices(request: T.Input<T.GetInvoicesRequest>, options?: string | MplusRequestOptions): Promise<T.Invoice[]> {
-    const bodyXml = S.serializeGetInvoicesBody(request);
     return (await this.call(
       'getInvoices',
       'GetInvoicesResponse',
       'GetInvoicesResponse',
-      bodyXml,
+      () => S.serializeGetInvoicesBody(request),
       D.deserializeGetInvoicesResponse,
-      false,
+      true,
       options,
     )).invoiceList;
   }
@@ -4929,12 +4592,11 @@ export class MplusKassaClient {
   }
 
   async creditInvoiceV2(request: T.Input<T.CreditInvoiceV2Request>, options?: string | MplusRequestOptions): Promise<T.CreditInvoiceV2Response> {
-    const bodyXml = S.serializeCreditInvoiceV2Body(request);
     return this.call(
       'creditInvoiceV2',
       'CreditInvoiceV2Response',
       'CreditInvoiceV2Response',
-      bodyXml,
+      () => S.serializeCreditInvoiceV2Body(request),
       D.deserializeCreditInvoiceV2Response,
       false,
       options,
@@ -4942,12 +4604,11 @@ export class MplusKassaClient {
   }
 
   async saveInvoice(invoice: T.Input<T.Invoice>, options?: string | MplusRequestOptions): Promise<T.SaveInvoiceResponse> {
-    const bodyXml = S.serializeSaveInvoiceBody(invoice);
     return this.call(
       'saveInvoice',
       'SaveInvoiceResponse',
       'SaveInvoiceResponse',
-      bodyXml,
+      () => S.serializeSaveInvoiceBody(invoice),
       D.deserializeSaveInvoiceResponse,
       false,
       options,
@@ -4955,25 +4616,23 @@ export class MplusKassaClient {
   }
 
   async getInvoice(invoiceId: string, options?: string | MplusRequestOptions): Promise<T.GetInvoiceResponse> {
-    const bodyXml = S.serializeGetInvoiceBody(invoiceId);
     return this.call(
       'getInvoice',
       'GetInvoiceResponse',
       'GetInvoiceResponse',
-      bodyXml,
+      () => S.serializeGetInvoiceBody(invoiceId),
       D.deserializeGetInvoiceResponse,
-      false,
+      true,
       options,
     );
   }
 
   async findInvoice(extInvoiceId: string, options?: string | MplusRequestOptions): Promise<T.GetInvoiceResponse> {
-    const bodyXml = S.serializeFindInvoiceBody(extInvoiceId);
     return this.call(
       'findInvoice',
       'GetInvoiceResponse',
       'GetInvoiceResponse',
-      bodyXml,
+      () => S.serializeFindInvoiceBody(extInvoiceId),
       D.deserializeGetInvoiceResponse,
       false,
       options,
@@ -4981,12 +4640,11 @@ export class MplusKassaClient {
   }
 
   async creditInvoice(invoiceId: string, options?: string | MplusRequestOptions): Promise<T.CreditInvoiceResponse> {
-    const bodyXml = S.serializeCreditInvoiceBody(invoiceId);
     return this.call(
       'creditInvoice',
       'CreditInvoiceResponse',
       'CreditInvoiceResponse',
-      bodyXml,
+      () => S.serializeCreditInvoiceBody(invoiceId),
       D.deserializeCreditInvoiceResponse,
       false,
       options,
@@ -4994,14 +4652,13 @@ export class MplusKassaClient {
   }
 
   async getPackingSlips(request: T.Input<T.GetPackingSlipsRequest>, options?: string | MplusRequestOptions): Promise<T.PackingSlip[]> {
-    const bodyXml = S.serializeGetPackingSlipsBody(request);
     return (await this.call(
       'getPackingSlips',
       'GetPackingSlipsResponse',
       'GetPackingSlipsResponse',
-      bodyXml,
+      () => S.serializeGetPackingSlipsBody(request),
       D.deserializeGetPackingSlipsResponse,
-      false,
+      true,
       options,
     )).packingSlipList;
   }
@@ -5016,26 +4673,24 @@ export class MplusKassaClient {
   }
 
   async getPackingSlipsByOrder(request: T.Input<T.GetPackingSlipsByOrderRequest>, options?: string | MplusRequestOptions): Promise<T.PackingSlip[]> {
-    const bodyXml = S.serializeGetPackingSlipsByOrderBody(request);
     return (await this.call(
       'getPackingSlipsByOrder',
       'GetPackingSlipsByOrderResponse',
       'GetPackingSlipsByOrderResponse',
-      bodyXml,
+      () => S.serializeGetPackingSlipsByOrderBody(request),
       D.deserializeGetPackingSlipsByOrderResponse,
-      false,
+      true,
       options,
     )).packingSlipList;
   }
 
   async processPackingSlip(request: T.Input<T.ProcessPackingSlipRequest>, options?: string | MplusRequestOptions): Promise<T.ProcessPackingSlipResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeProcessPackingSlipBody(request);
     return this.call(
       'processPackingSlip',
       'ProcessPackingSlipResponse',
       'ProcessPackingSlipResponse',
-      bodyXml,
+      () => S.serializeProcessPackingSlipBody(request),
       D.deserializeProcessPackingSlipResponse,
       true,
       options,
@@ -5044,12 +4699,11 @@ export class MplusKassaClient {
 
   async cancelPackingSlip(request: T.Input<T.CancelPackingSlipRequest>, options?: string | MplusRequestOptions): Promise<T.CancelPackingSlipResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeCancelPackingSlipBody(request);
     return this.call(
       'cancelPackingSlip',
       'CancelPackingSlipResponse',
       'CancelPackingSlipResponse',
-      bodyXml,
+      () => S.serializeCancelPackingSlipBody(request),
       D.deserializeCancelPackingSlipResponse,
       true,
       options,
@@ -5057,39 +4711,36 @@ export class MplusKassaClient {
   }
 
   async getPackingSlipQueue(request: T.Input<T.GetPackingSlipQueueRequest>, options?: string | MplusRequestOptions): Promise<T.GetPackingSlipQueueResponse> {
-    const bodyXml = S.serializeGetPackingSlipQueueBody(request);
     return this.call(
       'getPackingSlipQueue',
       'GetPackingSlipQueueResponse',
       'GetPackingSlipQueueResponse',
-      bodyXml,
+      () => S.serializeGetPackingSlipQueueBody(request),
       D.deserializeGetPackingSlipQueueResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getOrderQueue(request: T.Input<T.GetOrderQueueRequest>, options?: string | MplusRequestOptions): Promise<T.GetOrderQueueResponse> {
-    const bodyXml = S.serializeGetOrderQueueBody(request);
     return this.call(
       'getOrderQueue',
       'GetOrderQueueResponse',
       'GetOrderQueueResponse',
-      bodyXml,
+      () => S.serializeGetOrderQueueBody(request),
       D.deserializeGetOrderQueueResponse,
-      false,
+      true,
       options,
     );
   }
 
   async invoiceLater(request: T.Input<T.InvoiceLaterRequest>, options?: string | MplusRequestOptions): Promise<T.InvoiceLaterResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeInvoiceLaterBody(request);
     return this.call(
       'invoiceLater',
       'InvoiceLaterResponse',
       'InvoiceLaterResponse',
-      bodyXml,
+      () => S.serializeInvoiceLaterBody(request),
       D.deserializeInvoiceLaterResponse,
       true,
       options,
@@ -5097,26 +4748,24 @@ export class MplusKassaClient {
   }
 
   async getReceiptReturnInfo(request: T.Input<T.GetReceiptReturnInfoRequest>, options?: string | MplusRequestOptions): Promise<T.GetReceiptReturnInfoResponse> {
-    const bodyXml = S.serializeGetReceiptReturnInfoBody(request);
     return this.call(
       'getReceiptReturnInfo',
       'GetReceiptReturnInfoResponse',
       'GetReceiptReturnInfoResponse',
-      bodyXml,
+      () => S.serializeGetReceiptReturnInfoBody(request),
       D.deserializeGetReceiptReturnInfoResponse,
-      false,
+      true,
       options,
     );
   }
 
   async processReceipt(request: T.Input<T.ProcessReceiptRequest>, options?: string | MplusRequestOptions): Promise<T.ProcessReceiptResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeProcessReceiptBody(request);
     return this.call(
       'processReceipt',
       'ProcessReceiptResponse',
       'ProcessReceiptResponse',
-      bodyXml,
+      () => S.serializeProcessReceiptBody(request),
       D.deserializeProcessReceiptResponse,
       true,
       options,
@@ -5124,25 +4773,23 @@ export class MplusKassaClient {
   }
 
   async getWebhookConsumers(request: T.Input<T.GetWebhookConsumersRequest>, options?: string | MplusRequestOptions): Promise<T.WebhookConsumer[]> {
-    const bodyXml = S.serializeGetWebhookConsumersBody(request);
     return (await this.call(
       'getWebhookConsumers',
       'GetWebhookConsumersResponse',
       'GetWebhookConsumersResponse',
-      bodyXml,
+      () => S.serializeGetWebhookConsumersBody(request),
       D.deserializeGetWebhookConsumersResponse,
-      false,
+      true,
       options,
     )).webhookConsumerList;
   }
 
   async startExternalPayment(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.StartExternalPaymentRequest> }, options?: string | MplusRequestOptions): Promise<T.StartExternalPaymentResponse> {
-    const bodyXml = S.serializeStartExternalPaymentBody(params);
     return this.call(
       'startExternalPayment',
       'StartExternalPaymentResponse',
       'StartExternalPaymentResponse',
-      bodyXml,
+      () => S.serializeStartExternalPaymentBody(params),
       D.deserializeStartExternalPaymentResponse,
       false,
       options,
@@ -5150,12 +4797,11 @@ export class MplusKassaClient {
   }
 
   async pollExternalPayment(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.PollExternalPaymentRequest> }, options?: string | MplusRequestOptions): Promise<T.PollExternalPaymentResponse> {
-    const bodyXml = S.serializePollExternalPaymentBody(params);
     return this.call(
       'pollExternalPayment',
       'PollExternalPaymentResponse',
       'PollExternalPaymentResponse',
-      bodyXml,
+      () => S.serializePollExternalPaymentBody(params),
       D.deserializePollExternalPaymentResponse,
       false,
       options,
@@ -5163,12 +4809,11 @@ export class MplusKassaClient {
   }
 
   async requestCancelExternalPayment(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.RequestCancelExternalPaymentRequest> }, options?: string | MplusRequestOptions): Promise<T.RequestCancelExternalPaymentResponse> {
-    const bodyXml = S.serializeRequestCancelExternalPaymentBody(params);
     return this.call(
       'requestCancelExternalPayment',
       'RequestCancelExternalPaymentResponse',
       'RequestCancelExternalPaymentResponse',
-      bodyXml,
+      () => S.serializeRequestCancelExternalPaymentBody(params),
       D.deserializeRequestCancelExternalPaymentResponse,
       false,
       options,
@@ -5176,12 +4821,11 @@ export class MplusKassaClient {
   }
 
   async cancelExternalPayment(params: { terminal?: T.Input<T.Terminal>; request?: T.Input<T.CancelExternalPaymentRequest> }, options?: string | MplusRequestOptions): Promise<T.CancelExternalPaymentResponse> {
-    const bodyXml = S.serializeCancelExternalPaymentBody(params);
     return this.call(
       'cancelExternalPayment',
       'CancelExternalPaymentResponse',
       'CancelExternalPaymentResponse',
-      bodyXml,
+      () => S.serializeCancelExternalPaymentBody(params),
       D.deserializeCancelExternalPaymentResponse,
       false,
       options,
@@ -5190,12 +4834,11 @@ export class MplusKassaClient {
 
   async startExternalPaymentV2(request: T.Input<T.ExternalPaymentWebhookRequest>, options?: string | MplusRequestOptions): Promise<T.ExternalPaymentWebhookResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeStartExternalPaymentV2Body(request);
     return this.call(
       'startExternalPaymentV2',
       'ExternalPaymentWebhookResponse',
       'ExternalPaymentWebhookResponse',
-      bodyXml,
+      () => S.serializeStartExternalPaymentV2Body(request),
       D.deserializeExternalPaymentWebhookResponse,
       true,
       options,
@@ -5204,12 +4847,11 @@ export class MplusKassaClient {
 
   async pollExternalPaymentV2(request: T.Input<T.ExternalPaymentWebhookRequest>, options?: string | MplusRequestOptions): Promise<T.ExternalPaymentWebhookResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializePollExternalPaymentV2Body(request);
     return this.call(
       'pollExternalPaymentV2',
       'ExternalPaymentWebhookResponse',
       'ExternalPaymentWebhookResponse',
-      bodyXml,
+      () => S.serializePollExternalPaymentV2Body(request),
       D.deserializeExternalPaymentWebhookResponse,
       true,
       options,
@@ -5218,12 +4860,11 @@ export class MplusKassaClient {
 
   async requestCancelExternalPaymentV2(request: T.Input<T.ExternalPaymentWebhookRequest>, options?: string | MplusRequestOptions): Promise<T.ExternalPaymentWebhookResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeRequestCancelExternalPaymentV2Body(request);
     return this.call(
       'requestCancelExternalPaymentV2',
       'ExternalPaymentWebhookResponse',
       'ExternalPaymentWebhookResponse',
-      bodyXml,
+      () => S.serializeRequestCancelExternalPaymentV2Body(request),
       D.deserializeExternalPaymentWebhookResponse,
       true,
       options,
@@ -5232,12 +4873,11 @@ export class MplusKassaClient {
 
   async cancelExternalPaymentV2(request: T.Input<T.ExternalPaymentWebhookRequest>, options?: string | MplusRequestOptions): Promise<T.ExternalPaymentWebhookResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeCancelExternalPaymentV2Body(request);
     return this.call(
       'cancelExternalPaymentV2',
       'ExternalPaymentWebhookResponse',
       'ExternalPaymentWebhookResponse',
-      bodyXml,
+      () => S.serializeCancelExternalPaymentV2Body(request),
       D.deserializeExternalPaymentWebhookResponse,
       true,
       options,
@@ -5246,12 +4886,11 @@ export class MplusKassaClient {
 
   async sendWebhook(request: T.Input<T.SendWebhookRequest>, options?: string | MplusRequestOptions): Promise<T.WebhookResp> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeSendWebhookBody(request);
     return this.call(
       'sendWebhook',
       'WebhookResp',
       'WebhookResp',
-      bodyXml,
+      () => S.serializeSendWebhookBody(request),
       D.deserializeWebhookResp,
       true,
       options,
@@ -5259,38 +4898,35 @@ export class MplusKassaClient {
   }
 
   async getPrintLayouts(request: T.Input<T.GetPrintLayoutsRequest>, options?: string | MplusRequestOptions): Promise<T.GetPrintLayoutsResponse> {
-    const bodyXml = S.serializeGetPrintLayoutsBody(request);
     return this.call(
       'getPrintLayouts',
       'GetPrintLayoutsResponse',
       'GetPrintLayoutsResponse',
-      bodyXml,
+      () => S.serializeGetPrintLayoutsBody(request),
       D.deserializeGetPrintLayoutsResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getPrintLayoutAssignments(request: T.Input<T.GetPrintLayoutAssignmentsRequest>, options?: string | MplusRequestOptions): Promise<T.PrintLayoutAssignment[] | undefined> {
-    const bodyXml = S.serializeGetPrintLayoutAssignmentsBody(request);
     return (await this.call(
       'getPrintLayoutAssignments',
       'GetPrintLayoutAssignmentsResponse',
       'GetPrintLayoutAssignmentsResponse',
-      bodyXml,
+      () => S.serializeGetPrintLayoutAssignmentsBody(request),
       D.deserializeGetPrintLayoutAssignmentsResponse,
-      false,
+      true,
       options,
     )).printLayoutAssignments;
   }
 
   async savePrintLayoutAssignments(request: T.Input<T.SavePrintLayoutAssignmentsRequest>, options?: string | MplusRequestOptions): Promise<T.SavePrintLayoutAssignmentsResponseResult> {
-    const bodyXml = S.serializeSavePrintLayoutAssignmentsBody(request);
     return (await this.call(
       'savePrintLayoutAssignments',
       'SavePrintLayoutAssignmentsResponse',
       'SavePrintLayoutAssignmentsResponse',
-      bodyXml,
+      () => S.serializeSavePrintLayoutAssignmentsBody(request),
       D.deserializeSavePrintLayoutAssignmentsResponse,
       false,
       options,
@@ -5298,38 +4934,35 @@ export class MplusKassaClient {
   }
 
   async getRenderedPrintLayout(request: T.Input<T.GetRenderedPrintLayoutRequest>, options?: string | MplusRequestOptions): Promise<T.GetRenderedPrintLayoutResponse> {
-    const bodyXml = S.serializeGetRenderedPrintLayoutBody(request);
     return this.call(
       'getRenderedPrintLayout',
       'GetRenderedPrintLayoutResponse',
       'GetRenderedPrintLayoutResponse',
-      bodyXml,
+      () => S.serializeGetRenderedPrintLayoutBody(request),
       D.deserializeGetRenderedPrintLayoutResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getPrintLayoutMarkup(request: T.Input<T.GetPrintLayoutMarkupRequest>, options?: string | MplusRequestOptions): Promise<T.GetPrintLayoutMarkupResponse> {
-    const bodyXml = S.serializeGetPrintLayoutMarkupBody(request);
     return this.call(
       'getPrintLayoutMarkup',
       'GetPrintLayoutMarkupResponse',
       'GetPrintLayoutMarkupResponse',
-      bodyXml,
+      () => S.serializeGetPrintLayoutMarkupBody(request),
       D.deserializeGetPrintLayoutMarkupResponse,
-      false,
+      true,
       options,
     );
   }
 
   async printPrintLayout(request: T.Input<T.PrintPrintLayoutRequest>, options?: string | MplusRequestOptions): Promise<T.PrintPrintLayoutResponse> {
-    const bodyXml = S.serializePrintPrintLayoutBody(request);
     return this.call(
       'printPrintLayout',
       'PrintPrintLayoutResponse',
       'PrintPrintLayoutResponse',
-      bodyXml,
+      () => S.serializePrintPrintLayoutBody(request),
       D.deserializePrintPrintLayoutResponse,
       false,
       options,
@@ -5337,27 +4970,25 @@ export class MplusKassaClient {
   }
 
   async getResolvedPrintTemplates(request: T.Input<T.GetResolvedPrintTemplatesRequest>, options?: string | MplusRequestOptions): Promise<T.GetResolvedPrintTemplatesResponse> {
-    const bodyXml = S.serializeGetResolvedPrintTemplatesBody(request);
     return this.call(
       'getResolvedPrintTemplates',
       'GetResolvedPrintTemplatesResponse',
       'GetResolvedPrintTemplatesResponse',
-      bodyXml,
+      () => S.serializeGetResolvedPrintTemplatesBody(request),
       D.deserializeGetResolvedPrintTemplatesResponse,
-      false,
+      true,
       options,
     );
   }
 
   async getInterbranchOrders(request: T.Input<T.GetInterbranchOrdersRequest>, options?: string | MplusRequestOptions): Promise<T.InterbranchOrder[]> {
-    const bodyXml = S.serializeGetInterbranchOrdersBody(request);
     return (await this.call(
       'getInterbranchOrders',
       'GetInterbranchOrdersResponse',
       'GetInterbranchOrdersResponse',
-      bodyXml,
+      () => S.serializeGetInterbranchOrdersBody(request),
       D.deserializeGetInterbranchOrdersResponse,
-      false,
+      true,
       options,
     )).interbranchOrderList;
   }
@@ -5372,12 +5003,11 @@ export class MplusKassaClient {
   }
 
   async createInterbranchOrder(request: T.Input<T.CreateInterbranchOrderRequest>, options?: string | MplusRequestOptions): Promise<T.CreateInterbranchOrderResponse> {
-    const bodyXml = S.serializeCreateInterbranchOrderBody(request);
     return this.call(
       'createInterbranchOrder',
       'CreateInterbranchOrderResponse',
       'CreateInterbranchOrderResponse',
-      bodyXml,
+      () => S.serializeCreateInterbranchOrderBody(request),
       D.deserializeCreateInterbranchOrderResponse,
       false,
       options,
@@ -5385,12 +5015,11 @@ export class MplusKassaClient {
   }
 
   async updateInterbranchOrder(request: T.Input<T.UpdateInterbranchOrderRequest>, options?: string | MplusRequestOptions): Promise<T.UpdateInterbranchOrderResponse> {
-    const bodyXml = S.serializeUpdateInterbranchOrderBody(request);
     return this.call(
       'updateInterbranchOrder',
       'UpdateInterbranchOrderResponse',
       'UpdateInterbranchOrderResponse',
-      bodyXml,
+      () => S.serializeUpdateInterbranchOrderBody(request),
       D.deserializeUpdateInterbranchOrderResponse,
       false,
       options,
@@ -5398,12 +5027,11 @@ export class MplusKassaClient {
   }
 
   async claimInterbranchOrder(request: T.Input<T.ClaimInterbranchOrderRequest>, options?: string | MplusRequestOptions): Promise<T.ClaimInterbranchOrderResponse> {
-    const bodyXml = S.serializeClaimInterbranchOrderBody(request);
     return this.call(
       'claimInterbranchOrder',
       'ClaimInterbranchOrderResponse',
       'ClaimInterbranchOrderResponse',
-      bodyXml,
+      () => S.serializeClaimInterbranchOrderBody(request),
       D.deserializeClaimInterbranchOrderResponse,
       false,
       options,
@@ -5411,12 +5039,11 @@ export class MplusKassaClient {
   }
 
   async releaseInterbranchOrder(request: T.Input<T.ReleaseInterbranchOrderRequest>, options?: string | MplusRequestOptions): Promise<T.ReleaseInterbranchOrderResponse> {
-    const bodyXml = S.serializeReleaseInterbranchOrderBody(request);
     return this.call(
       'releaseInterbranchOrder',
       'ReleaseInterbranchOrderResponse',
       'ReleaseInterbranchOrderResponse',
-      bodyXml,
+      () => S.serializeReleaseInterbranchOrderBody(request),
       D.deserializeReleaseInterbranchOrderResponse,
       false,
       options,
@@ -5424,12 +5051,11 @@ export class MplusKassaClient {
   }
 
   async cancelInterbranchOrder(request: T.Input<T.CancelInterbranchOrderRequest>, options?: string | MplusRequestOptions): Promise<T.CancelInterbranchOrderResponse> {
-    const bodyXml = S.serializeCancelInterbranchOrderBody(request);
     return this.call(
       'cancelInterbranchOrder',
       'CancelInterbranchOrderResponse',
       'CancelInterbranchOrderResponse',
-      bodyXml,
+      () => S.serializeCancelInterbranchOrderBody(request),
       D.deserializeCancelInterbranchOrderResponse,
       false,
       options,
@@ -5437,14 +5063,13 @@ export class MplusKassaClient {
   }
 
   async getInterbranchShipments(request: T.Input<T.GetInterbranchShipmentsRequest>, options?: string | MplusRequestOptions): Promise<T.InterbranchShipment[]> {
-    const bodyXml = S.serializeGetInterbranchShipmentsBody(request);
     return (await this.call(
       'getInterbranchShipments',
       'GetInterbranchShipmentsResponse',
       'GetInterbranchShipmentsResponse',
-      bodyXml,
+      () => S.serializeGetInterbranchShipmentsBody(request),
       D.deserializeGetInterbranchShipmentsResponse,
-      false,
+      true,
       options,
     )).interbranchShipmentList;
   }
@@ -5459,12 +5084,11 @@ export class MplusKassaClient {
   }
 
   async shipInterbranchOrder(request: T.Input<T.ShipInterbranchOrderRequest>, options?: string | MplusRequestOptions): Promise<T.ShipInterbranchOrderResponse> {
-    const bodyXml = S.serializeShipInterbranchOrderBody(request);
     return this.call(
       'shipInterbranchOrder',
       'ShipInterbranchOrderResponse',
       'ShipInterbranchOrderResponse',
-      bodyXml,
+      () => S.serializeShipInterbranchOrderBody(request),
       D.deserializeShipInterbranchOrderResponse,
       false,
       options,
@@ -5472,14 +5096,13 @@ export class MplusKassaClient {
   }
 
   async getInterbranchDeliveries(request: T.Input<T.GetInterbranchDeliveriesRequest>, options?: string | MplusRequestOptions): Promise<T.InterbranchDelivery[]> {
-    const bodyXml = S.serializeGetInterbranchDeliveriesBody(request);
     return (await this.call(
       'getInterbranchDeliveries',
       'GetInterbranchDeliveriesResponse',
       'GetInterbranchDeliveriesResponse',
-      bodyXml,
+      () => S.serializeGetInterbranchDeliveriesBody(request),
       D.deserializeGetInterbranchDeliveriesResponse,
-      false,
+      true,
       options,
     )).interbranchDeliveryList;
   }
@@ -5494,12 +5117,11 @@ export class MplusKassaClient {
   }
 
   async deliverInterbranchShipment(request: T.Input<T.DeliverInterbranchShipmentRequest>, options?: string | MplusRequestOptions): Promise<T.DeliverInterbranchShipmentResponse> {
-    const bodyXml = S.serializeDeliverInterbranchShipmentBody(request);
     return this.call(
       'deliverInterbranchShipment',
       'DeliverInterbranchShipmentResponse',
       'DeliverInterbranchShipmentResponse',
-      bodyXml,
+      () => S.serializeDeliverInterbranchShipmentBody(request),
       D.deserializeDeliverInterbranchShipmentResponse,
       false,
       options,
@@ -5507,12 +5129,11 @@ export class MplusKassaClient {
   }
 
   async createInterbranchShipment(request: T.Input<T.CreateInterbranchShipmentRequest>, options?: string | MplusRequestOptions): Promise<T.CreateInterbranchShipmentResponse> {
-    const bodyXml = S.serializeCreateInterbranchShipmentBody(request);
     return this.call(
       'createInterbranchShipment',
       'CreateInterbranchShipmentResponse',
       'CreateInterbranchShipmentResponse',
-      bodyXml,
+      () => S.serializeCreateInterbranchShipmentBody(request),
       D.deserializeCreateInterbranchShipmentResponse,
       false,
       options,
@@ -5520,12 +5141,11 @@ export class MplusKassaClient {
   }
 
   async createInterbranchDelivery(request: T.Input<T.CreateInterbranchDeliveryRequest>, options?: string | MplusRequestOptions): Promise<T.CreateInterbranchDeliveryResponse> {
-    const bodyXml = S.serializeCreateInterbranchDeliveryBody(request);
     return this.call(
       'createInterbranchDelivery',
       'CreateInterbranchDeliveryResponse',
       'CreateInterbranchDeliveryResponse',
-      bodyXml,
+      () => S.serializeCreateInterbranchDeliveryBody(request),
       D.deserializeCreateInterbranchDeliveryResponse,
       false,
       options,
@@ -5534,12 +5154,11 @@ export class MplusKassaClient {
 
   async runInterbranchPlanner(request: T.Input<T.RunInterbranchPlannerRequest>, options?: string | MplusRequestOptions): Promise<T.RunInterbranchPlannerResponse> {
     request = { idempotencyKey: randomUUID(), ...request };
-    const bodyXml = S.serializeRunInterbranchPlannerBody(request);
     return this.call(
       'runInterbranchPlanner',
       'RunInterbranchPlannerResponse',
       'RunInterbranchPlannerResponse',
-      bodyXml,
+      () => S.serializeRunInterbranchPlannerBody(request),
       D.deserializeRunInterbranchPlannerResponse,
       true,
       options,

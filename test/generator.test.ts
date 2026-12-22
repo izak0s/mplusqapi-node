@@ -197,6 +197,12 @@ test('non-idempotent ops pass idempotent=false to call()', () => {
   assert.ok(!method.includes('randomUUID'));
 });
 
+test('read-only get* ops pass idempotent=true without auto-filling idempotencyKey', () => {
+  const method = out.client.slice(out.client.indexOf('async getThings'), out.client.indexOf('iterateThings'));
+  assert.ok(method.includes('true,'));
+  assert.ok(!method.includes('randomUUID'));
+});
+
 test('multiple params become an object parameter', () => {
   assert.ok(out.client.includes('async moveThing(params: { thingId?: number; targetBranch?: number }'));
 });

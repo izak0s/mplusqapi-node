@@ -1,13 +1,39 @@
+import { randomUUID } from 'node:crypto';
 import { Agent, request as httpsRequest } from 'node:https';
+import type { Readable } from 'node:stream';
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { setTimeZone } from './datetime';
 import { MplusApiClientError, MplusApiCommunicationError, MplusApiFaultError, MplusApiServerError } from './errors';
-import { parseEnvelopeBody } from './soap';
+import { parseEnvelopeBody, type SoapFault } from './soap';
+
+declare const __PKG_VERSION__: string | undefined;
+const USER_AGENT = `mplusqapi-node/${typeof __PKG_VERSION__ !== 'undefined' ? __PKG_VERSION__ : 'dev'}`;
 
 /** Errors where the connection was never established — the request cannot have been processed. */
 const SAFE_RETRY_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
 /** Gateway HTTP statuses safe to retry on idempotent calls. */
 const RETRYABLE_HTTP_STATUSES = new Set([502, 503, 504]);
 const MAX_RETRY_AFTER_MS = 60_000;
+
+/** Payload passed to `onRequest` before each HTTP attempt. */
+export interface RequestHookEvent {
+  operationName: string;
+  requestId: string;
+  attempt: number;
+}
+
+/** Payload passed to `onResponse` after each HTTP attempt settles. */
+export interface ResponseHookEvent extends RequestHookEvent {
+  durationMs: number;
+  httpStatus?: number;
+  error?: unknown;
+}
+
+/** Payload passed to `onRetry` before waiting to retry a failed attempt. */
+export interface RetryHookEvent extends RequestHookEvent {
+  delayMs: number;
+  error: MplusApiCommunicationError;
+}
 
 /** Per-request overrides accepted by every client method. */
 export interface MplusRequestOptions {
@@ -19,6 +45,8 @@ export interface MplusRequestOptions {
   timeout?: number;
   /** Override client-level `Mplus-Employee` / `Mplus-Workplace` headers for this request. */
   context?: ContextOptions;
+  /** Override whether transient network and 502/503/504 errors may be retried for this call. */
+  idempotent?: boolean;
 }
 
 /** Authentication configuration for the MplusKASSA API. Defaults to `type: 'header'` (API v43.1.1+). */
@@ -85,8 +113,16 @@ export type TransportOptions = ConnectionOptions & {
   timezone?: string;
   /** Abort all in-flight requests from this client (e.g. on shutdown). */
   signal?: AbortSignal;
+  /** Custom Node.js HTTPS Agent for connection pooling, proxies, or custom TLS certificates. Ignored when `httpClient` is provided. */
+  httpsAgent?: Agent;
   /** Custom HTTP transport (e.g. for testing or proxying). Defaults to built-in `node:https`. */
   httpClient?: HttpClient;
+  /** Invoked before each HTTP attempt. */
+  onRequest?: (event: RequestHookEvent) => void;
+  /** Invoked after each HTTP attempt settles (success or error). */
+  onResponse?: (event: ResponseHookEvent) => void;
+  /** Invoked right before waiting to retry a failed attempt. */
+  onRetry?: (event: RetryHookEvent) => void;
 };
 
 function contextHeaders(context?: ContextOptions): Record<string, string> {
@@ -192,69 +228,105 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-const keepAliveAgent = new Agent({ keepAlive: true });
+/** Converts a parsed SOAP fault into the appropriate typed error subclass. */
+export function faultToError(
+  fault: SoapFault,
+  operationName: string,
+  xmlRequest: string,
+  xmlResponse: string,
+  requestId?: string,
+): MplusApiFaultError {
+  const { faultcode, faultstring, detail } = fault;
+  const message = `[${faultcode}] ${operationName}: ${faultstring}`;
+  const context = { operationName, requestId, detail };
+  if (faultcode.startsWith('Client')) {
+    return new MplusApiClientError(message, faultcode, xmlRequest, xmlResponse, context);
+  }
+  if (faultcode.startsWith('Server')) {
+    return new MplusApiServerError(message, faultcode, xmlRequest, xmlResponse, context);
+  }
+  return new MplusApiFaultError(message, faultcode, xmlRequest, xmlResponse, context);
+}
 
-const nodeHttpsClient: HttpClient = (req) =>
-  new Promise<HttpResponse>((resolve, reject) => {
-    if (req.signal?.aborted) {
-      reject(abortError());
-      return;
-    }
+export function decompressResponse(res: Readable, encodingHeader?: string | string[]): Readable {
+  const encoding = (Array.isArray(encodingHeader) ? encodingHeader[0] : (encodingHeader ?? '')).toLowerCase().trim();
+  if (encoding === 'gzip' || encoding === 'x-gzip') return res.pipe(createGunzip());
+  if (encoding === 'deflate') return res.pipe(createInflate());
+  if (encoding === 'br') return res.pipe(createBrotliDecompress());
+  return res;
+}
 
-    const url = new URL(req.url);
-    let onAbort: (() => void) | undefined;
-    const cleanup = () => {
-      if (onAbort) {
-        req.signal?.removeEventListener('abort', onAbort);
-        onAbort = undefined;
+function createNodeHttpsClient(getAgent: () => Agent): HttpClient {
+  return (req) =>
+    new Promise<HttpResponse>((resolve, reject) => {
+      if (req.signal?.aborted) {
+        reject(abortError());
+        return;
       }
-    };
 
-    const clientReq = httpsRequest(
-      {
-        method: 'POST',
-        hostname: url.hostname,
-        port: url.port,
-        path: url.pathname + url.search,
-        agent: keepAliveAgent,
-        headers: { ...req.headers, 'Content-Length': Buffer.byteLength(req.body) },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
-        res.on('error', (err) => {
-          cleanup();
-          reject(err);
-        });
-        res.on('end', () => {
-          cleanup();
-          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8'), headers: res.headers });
-        });
-      },
-    );
+      const url = new URL(req.url);
+      let onAbort: (() => void) | undefined;
+      const cleanup = () => {
+        if (onAbort) {
+          req.signal?.removeEventListener('abort', onAbort);
+          onAbort = undefined;
+        }
+      };
 
-    clientReq.on('error', (err) => {
-      cleanup();
-      reject(err);
-    });
-    clientReq.on('close', cleanup);
+      const clientReq = httpsRequest(
+        {
+          method: 'POST',
+          hostname: url.hostname,
+          port: url.port,
+          path: url.pathname + url.search,
+          agent: getAgent(),
+          headers: {
+            'Accept-Encoding': 'gzip, deflate, br',
+            ...req.headers,
+            'Content-Length': Buffer.byteLength(req.body),
+          },
+        },
+        (res) => {
+          const stream = decompressResponse(res, res.headers['content-encoding']);
+          const chunks: Buffer[] = [];
+          const onError = (err: Error) => {
+            cleanup();
+            if (stream !== res) stream.destroy();
+            reject(err);
+          };
+          res.on('error', onError);
+          if (stream !== res) stream.on('error', onError);
+          stream.on('data', (c: Buffer) => chunks.push(c));
+          stream.on('end', () => {
+            cleanup();
+            resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8'), headers: res.headers });
+          });
+        },
+      );
 
-    if (req.timeoutMs > 0) {
-      clientReq.setTimeout(req.timeoutMs, () => {
-        const e = new Error(`Request timed out after ${req.timeoutMs}ms`) as NodeJS.ErrnoException;
-        e.code = 'ETIMEDOUT';
-        clientReq.destroy(e);
+      clientReq.on('error', (err) => {
+        cleanup();
+        reject(err);
       });
-    }
+      clientReq.on('close', cleanup);
 
-    if (req.signal) {
-      onAbort = () => clientReq.destroy(abortError());
-      req.signal.addEventListener('abort', onAbort, { once: true });
-    }
+      if (req.timeoutMs > 0) {
+        clientReq.setTimeout(req.timeoutMs, () => {
+          const e = new Error(`Request timed out after ${req.timeoutMs}ms`) as NodeJS.ErrnoException;
+          e.code = 'ETIMEDOUT';
+          clientReq.destroy(e);
+        });
+      }
 
-    clientReq.write(req.body);
-    clientReq.end();
-  });
+      if (req.signal) {
+        onAbort = () => clientReq.destroy(abortError());
+        req.signal.addEventListener('abort', onAbort, { once: true });
+      }
+
+      clientReq.write(req.body);
+      clientReq.end();
+    });
+}
 
 export class SoapTransport {
   private readonly url: string;
@@ -264,6 +336,10 @@ export class SoapTransport {
   private readonly retryDelay: number;
   private readonly signal?: AbortSignal;
   private readonly httpClient: HttpClient;
+  private readonly onRequest?: (event: RequestHookEvent) => void;
+  private readonly onResponse?: (event: ResponseHookEvent) => void;
+  private readonly onRetry?: (event: RetryHookEvent) => void;
+  private ownedAgent?: Agent;
 
   constructor(options: TransportOptions, httpClient?: HttpClient) {
     const { url, headers } = resolveConnection(options);
@@ -273,14 +349,30 @@ export class SoapTransport {
     this.url = url;
     this.baseHeaders = {
       'Content-Type': 'text/xml; charset=utf-8',
-      'User-Agent': 'mplusqapi-node',
+      'User-Agent': USER_AGENT,
       ...headers,
     };
     this.timeoutMs = (options.timeout ?? 30) * 1000;
     this.maxRetries = options.maxRetries ?? 3;
     this.retryDelay = options.retryDelay ?? 500;
     this.signal = options.signal;
-    this.httpClient = httpClient ?? options.httpClient ?? nodeHttpsClient;
+    this.onRequest = options.onRequest;
+    this.onResponse = options.onResponse;
+    this.onRetry = options.onRetry;
+    const customClient = httpClient ?? options.httpClient;
+    this.httpClient =
+      customClient ??
+      createNodeHttpsClient(() => {
+        if (options.httpsAgent) return options.httpsAgent;
+        this.ownedAgent ??= new Agent({ keepAlive: true, maxSockets: 50 });
+        return this.ownedAgent;
+      });
+  }
+
+  /** Destroys idle keep-alive sockets owned by this transport. Does not close a caller-supplied `httpsAgent`. */
+  close(): void {
+    this.ownedAgent?.destroy();
+    this.ownedAgent = undefined;
   }
 
   async send(
@@ -289,6 +381,17 @@ export class SoapTransport {
     options?: string | MplusRequestOptions,
     idempotent = false,
   ): Promise<string> {
+    const { body } = await this.sendWithMeta(operationName, xmlRequest, options, idempotent);
+    return body;
+  }
+
+  /** Sends a SOAP request and returns both the XML response body and the resolved `requestId`. */
+  async sendWithMeta(
+    operationName: string,
+    xmlRequest: string,
+    options?: string | MplusRequestOptions,
+    idempotent = false,
+  ): Promise<{ body: string; requestId: string }> {
     let opts: MplusRequestOptions;
     if (typeof options === 'string') {
       if (!legacyRequestIdWarningEmitted) {
@@ -305,35 +408,36 @@ export class SoapTransport {
     const signal = this.signal && opts.signal ? AbortSignal.any([this.signal, opts.signal]) : (opts.signal ?? this.signal);
     const timeoutMs = opts.timeout !== undefined ? opts.timeout * 1000 : this.timeoutMs;
     const extraHeaders = contextHeaders(opts.context);
+    const effectiveIdempotent = opts.idempotent ?? idempotent;
 
     // One ID across all retry attempts so a single logical call traces as one
     // entry if the server logs the header. Correlation only — dedup of retried
     // mutations is handled by idempotencyKey, not this header.
-    const rid = opts.requestId ?? `mpac_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const rid = opts.requestId ?? randomUUID();
     let lastError: unknown;
-    let nextDelayMs: number | undefined;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-      if (attempt > 0) {
-        // Honor Retry-After when present; otherwise full jitter on exponential backoff.
-        const backoff = this.retryDelay * 2 ** (attempt - 1);
-        const waitMs = nextDelayMs ?? backoff * (0.5 + Math.random() * 0.5);
-        nextDelayMs = undefined;
-        try {
-          await sleep(waitMs, signal);
-        } catch (err) {
-          const e = err as NodeJS.ErrnoException;
-          throw new MplusApiCommunicationError(e.message, xmlRequest, '', e.code);
-        }
-      }
       try {
-        return await this.sendOnce(operationName, xmlRequest, rid, extraHeaders, timeoutMs, signal);
+        const body = await this.sendOnce(operationName, xmlRequest, rid, attempt, extraHeaders, timeoutMs, signal);
+        return { body, requestId: rid };
       } catch (err) {
         lastError = err;
-        if (!this.isRetryable(err, idempotent, signal)) {
+        if (attempt >= this.maxRetries || !this.isRetryable(err, effectiveIdempotent, signal)) {
           throw err;
         }
-        if (err instanceof MplusApiCommunicationError) {
-          nextDelayMs = err.retryAfterMs;
+        const commErr = err as MplusApiCommunicationError;
+        // Honor Retry-After when present; otherwise full jitter on exponential backoff.
+        const backoff = this.retryDelay * 2 ** attempt;
+        const waitMs = commErr.retryAfterMs ?? Math.round(backoff * (0.5 + Math.random() * 0.5));
+        this.onRetry?.({ operationName, requestId: rid, attempt, delayMs: waitMs, error: commErr });
+        try {
+          await sleep(waitMs, signal);
+        } catch (sleepErr) {
+          const e = sleepErr as NodeJS.ErrnoException;
+          throw new MplusApiCommunicationError(e.message, xmlRequest, '', e.code, undefined, undefined, {
+            operationName,
+            requestId: rid,
+            cause: sleepErr,
+          });
         }
       }
     }
@@ -342,9 +446,9 @@ export class SoapTransport {
 
   /**
    * HTTP 429 is retried for any call (request was not processed). Idempotent
-   * calls (carrying an idempotencyKey) also retry network errors and 502/503/504
-   * gateway responses. Non-idempotent mutations only retry errors where the
-   * connection was never established.
+   * calls (reads and operations carrying an idempotencyKey) also retry network
+   * errors and 502/503/504 gateway responses. Non-idempotent mutations only
+   * retry errors where the connection was never established.
    */
   private isRetryable(err: unknown, idempotent: boolean, signal?: AbortSignal): boolean {
     if (!(err instanceof MplusApiCommunicationError) || signal?.aborted) return false;
@@ -359,10 +463,14 @@ export class SoapTransport {
     operationName: string,
     xmlRequest: string,
     requestId: string,
+    attempt: number,
     extraHeaders: Record<string, string>,
     timeoutMs: number,
     signal?: AbortSignal,
   ): Promise<string> {
+    const startedAt = Date.now();
+    this.onRequest?.({ operationName, requestId, attempt });
+
     let response: HttpResponse;
     try {
       response = await this.httpClient({
@@ -381,46 +489,57 @@ export class SoapTransport {
       // Transport-level failure: no response was received.
       const code = (err as NodeJS.ErrnoException).code;
       const message = err instanceof Error ? err.message : String(err);
-      throw new MplusApiCommunicationError(message, xmlRequest, '', code);
+      const commErr = new MplusApiCommunicationError(message, xmlRequest, '', code, undefined, undefined, {
+        operationName,
+        requestId,
+        cause: err,
+      });
+      this.onResponse?.({ operationName, requestId, attempt, durationMs: Date.now() - startedAt, error: commErr });
+      throw commErr;
     }
 
     const xmlResponse = response.body;
     if (response.status >= 200 && response.status < 300) {
+      this.onResponse?.({
+        operationName,
+        requestId,
+        attempt,
+        durationMs: Date.now() - startedAt,
+        httpStatus: response.status,
+      });
       return xmlResponse;
     }
 
     // Non-2xx: the server responded. Surface a SOAP fault if one is present,
     // otherwise a generic communication error carrying the HTTP status.
+    let failure: MplusApiFaultError | MplusApiCommunicationError | undefined;
     try {
       const parsed = parseEnvelopeBody(xmlResponse);
       if ('fault' in parsed) {
-        const { faultcode, faultstring } = parsed.fault;
-        const message = `[${faultcode}] ${operationName}: ${faultstring}`;
-        if (faultcode.startsWith('Client')) {
-          throw new MplusApiClientError(message, faultcode, xmlRequest, xmlResponse);
-        } else if (faultcode.startsWith('Server')) {
-          throw new MplusApiServerError(message, faultcode, xmlRequest, xmlResponse);
-        } else {
-          throw new MplusApiFaultError(message, faultcode, xmlRequest, xmlResponse);
-        }
+        failure = faultToError(parsed.fault, operationName, xmlRequest, xmlResponse, requestId);
       }
-    } catch (parseErr) {
-      if (
-        parseErr instanceof MplusApiClientError ||
-        parseErr instanceof MplusApiServerError ||
-        parseErr instanceof MplusApiFaultError
-      ) {
-        throw parseErr;
-      }
+    } catch {
+      // Non-SOAP body (e.g. gateway HTML error page) — fall through to HTTP communication error.
     }
 
-    throw new MplusApiCommunicationError(
+    failure ??= new MplusApiCommunicationError(
       `HTTP ${response.status}`,
       xmlRequest,
       xmlResponse,
       undefined,
       response.status,
       parseRetryAfterMs(response.headers),
+      { operationName, requestId },
     );
+
+    this.onResponse?.({
+      operationName,
+      requestId,
+      attempt,
+      durationMs: Date.now() - startedAt,
+      httpStatus: response.status,
+      error: failure,
+    });
+    throw failure;
   }
 }

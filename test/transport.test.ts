@@ -1,7 +1,19 @@
 import { strict as assert } from 'node:assert';
+import { Agent } from 'node:https';
+import { Readable } from 'node:stream';
 import { beforeEach, test } from 'node:test';
+import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib';
 import { MplusApiClientError, MplusApiCommunicationError, MplusApiServerError } from '../src/errors';
-import { type HttpClient, type HttpRequest, type HttpResponse, SoapTransport } from '../src/transport';
+import {
+  decompressResponse,
+  type HttpClient,
+  type HttpRequest,
+  type HttpResponse,
+  type RequestHookEvent,
+  type ResponseHookEvent,
+  type RetryHookEvent,
+  SoapTransport,
+} from '../src/transport';
 
 // SoapTransport takes an injectable HttpClient; stub it so tests never touch a socket.
 let postCalls = 0;
@@ -249,4 +261,119 @@ test('deprecated string requestId still works and emits MPLUSQAPI_DEP0002 once',
   } finally {
     process.emitWarning = original;
   }
+});
+
+test('hooks report request, retry, and response lifecycle with timing and metadata', async () => {
+  const requests: RequestHookEvent[] = [];
+  const responses: ResponseHookEvent[] = [];
+  const retries: RetryHookEvent[] = [];
+
+  let n = 0;
+  httpImpl = async () => {
+    if (++n === 1) return { status: 503, body: 'Service Unavailable' };
+    return { status: 200, body: '<ok/>' };
+  };
+
+  const transport = new SoapTransport({
+    endpoint: 'https://test.invalid/',
+    auth: { ident: 'i', secret: 's' },
+    maxRetries: 2,
+    retryDelay: 1,
+    httpClient: httpStub,
+    onRequest: (e) => requests.push(e),
+    onResponse: (e) => responses.push(e),
+    onRetry: (e) => retries.push(e),
+  });
+
+  await transport.send('getOrders', '<xml/>', { requestId: 'req-hook-1' }, true);
+
+  assert.equal(requests.length, 2);
+  assert.deepEqual(
+    requests.map((r) => [r.operationName, r.requestId, r.attempt]),
+    [
+      ['getOrders', 'req-hook-1', 0],
+      ['getOrders', 'req-hook-1', 1],
+    ],
+  );
+  assert.equal(retries.length, 1);
+  assert.equal(retries[0].attempt, 0);
+  assert.equal(retries[0].error.httpStatus, 503);
+  assert.equal(responses.length, 2);
+  assert.equal(responses[0].httpStatus, 503);
+  assert.ok(responses[0].error instanceof MplusApiCommunicationError);
+  assert.equal(responses[1].httpStatus, 200);
+  assert.equal(responses[1].error, undefined);
+  assert.ok(responses[1].durationMs >= 0);
+});
+
+test('per-request idempotent option overrides default retry behavior', async () => {
+  httpImpl = async () => ({ status: 503, body: 'Service Unavailable' });
+  await assert.rejects(makeTransport().send('createOrder', '<xml/>', { idempotent: true }, false), MplusApiCommunicationError);
+  assert.equal(postCalls, 3, 'idempotent: true enables gateway retries');
+
+  postCalls = 0;
+  await assert.rejects(makeTransport().send('getOrders', '<xml/>', { idempotent: false }, true), MplusApiCommunicationError);
+  assert.equal(postCalls, 1, 'idempotent: false disables gateway retries');
+});
+
+test('errors carry operationName, requestId, detail, and cause; User-Agent includes version', async () => {
+  const faultBody =
+    '<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/">' +
+    '<SOAP-ENV:Body><SOAP-ENV:Fault>' +
+    '<faultcode>SOAP-ENV:Client.INVALID</faultcode><faultstring>Invalid</faultstring><detail>bad field</detail>' +
+    '</SOAP-ENV:Fault></SOAP-ENV:Body></SOAP-ENV:Envelope>';
+  httpImpl = async () => ({ status: 500, body: faultBody });
+
+  await assert.rejects(makeTransport().send('getOrder', '<xml/>'), (err: unknown) => {
+    assert.ok(err instanceof MplusApiClientError);
+    assert.equal(err.operationName, 'getOrder');
+    assert.equal(err.detail, 'bad field');
+    assert.match(err.requestId ?? '', /^[0-9a-f-]{36}$/);
+    return true;
+  });
+  assert.match(postHeaders[0]['User-Agent'], /^mplusqapi-node\/.+/);
+
+  const rootCause = codedError('ECONNRESET', 'reset');
+  httpImpl = async () => {
+    throw rootCause;
+  };
+  await assert.rejects(makeTransport().send('createOrder', '<xml/>', { requestId: 'rid-err' }), (err: unknown) => {
+    assert.ok(err instanceof MplusApiCommunicationError);
+    assert.equal(err.operationName, 'createOrder');
+    assert.equal(err.requestId, 'rid-err');
+    assert.equal(err.cause, rootCause);
+    return true;
+  });
+});
+
+test('decompressResponse handles gzip, deflate, br, and identity payloads', async () => {
+  const readAll = async (stream: Readable) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    return Buffer.concat(chunks).toString('utf8');
+  };
+
+  const xml = '<SOAP-ENV:Envelope><SOAP-ENV:Body><ok/></SOAP-ENV:Body></SOAP-ENV:Envelope>';
+  assert.equal(await readAll(decompressResponse(Readable.from([gzipSync(xml)]), 'gzip')), xml);
+  assert.equal(await readAll(decompressResponse(Readable.from([deflateSync(xml)]), 'deflate')), xml);
+  assert.equal(await readAll(decompressResponse(Readable.from([brotliCompressSync(xml)]), 'br')), xml);
+  assert.equal(await readAll(decompressResponse(Readable.from([Buffer.from(xml)]), undefined)), xml);
+});
+
+test('close() does not destroy a caller-provided httpsAgent', () => {
+  const customAgent = new Agent({ keepAlive: true });
+  let destroyed = false;
+  const origDestroy = customAgent.destroy.bind(customAgent);
+  customAgent.destroy = () => {
+    destroyed = true;
+    origDestroy();
+  };
+  const transport = new SoapTransport({
+    endpoint: 'https://test.invalid/',
+    auth: { ident: 'i', secret: 's' },
+    httpsAgent: customAgent,
+  });
+  transport.close();
+  assert.equal(destroyed, false);
+  origDestroy();
 });

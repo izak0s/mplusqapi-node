@@ -23,14 +23,11 @@ export function emitClient(
     HEADER,
     `import { randomUUID } from 'node:crypto';`,
     `import { paginateBySyncMarker } from '../pagination';`,
-    `import { MplusRequestOptions, SoapTransport, TransportOptions } from '../transport';`,
+    `import { faultToError, MplusRequestOptions, SoapTransport, TransportOptions } from '../transport';`,
     `import { buildEnvelope, parseEnvelopeBody } from '../soap';`,
     `import {`,
     `  MplusApiDeserializationError,`,
     `  MplusApiSerializationError,`,
-    `  MplusApiFaultError,`,
-    `  MplusApiClientError,`,
-    `  MplusApiServerError,`,
     `} from '../errors';`,
     `import type * as T from './types';`,
     `import * as S from './serializer';`,
@@ -43,6 +40,11 @@ export function emitClient(
     '',
     `  constructor(options: TransportOptions) {`,
     `    this.transport = new SoapTransport(options);`,
+    `  }`,
+    '',
+    `  /** Destroys idle keep-alive sockets owned by this client so short-lived processes can exit cleanly. */`,
+    `  close(): void {`,
+    `    this.transport.close();`,
     `  }`,
     '',
     `  /** Escape hatch: send a raw SOAP body XML for an operation and return the raw XML response. */`,
@@ -60,27 +62,36 @@ export function emitClient(
     `    operationName: string,`,
     `    responseElementName: string,`,
     `    responseTypeName: string,`,
-    `    bodyXml: string,`,
+    `    serialize: () => string,`,
     `    deserialize: (obj: Record<string, unknown>) => R,`,
     `    idempotent: boolean,`,
     `    options?: string | MplusRequestOptions,`,
     `  ): Promise<R> {`,
     `    let xmlRequest = '';`,
     `    try {`,
-    `      xmlRequest = buildEnvelope(operationName, bodyXml);`,
+    `      xmlRequest = buildEnvelope(operationName, serialize());`,
     `    } catch (err) {`,
-    `      throw new MplusApiSerializationError(\`Failed to serialize \${operationName}: \${err}\`);`,
+    `      throw new MplusApiSerializationError(\`Failed to serialize \${operationName}: \${err}\`, {`,
+    `        operationName,`,
+    `        cause: err,`,
+    `      });`,
     `    }`,
     '',
-    `    const xmlResponse = await this.transport.send(operationName, xmlRequest, options, idempotent);`,
+    `    const { body: xmlResponse, requestId } = await this.transport.sendWithMeta(operationName, xmlRequest, options, idempotent);`,
     '',
-    `    const parsed = parseEnvelopeBody(xmlResponse);`,
+    `    let parsed: ReturnType<typeof parseEnvelopeBody>;`,
+    `    try {`,
+    `      parsed = parseEnvelopeBody(xmlResponse);`,
+    `    } catch (err) {`,
+    `      throw new MplusApiDeserializationError(`,
+    `        \`Failed to parse SOAP envelope for \${operationName}: \${err}\`,`,
+    `        xmlRequest,`,
+    `        xmlResponse,`,
+    `        { operationName, requestId, cause: err },`,
+    `      );`,
+    `    }`,
     `    if ('fault' in parsed) {`,
-    `      const { faultcode, faultstring } = parsed.fault;`,
-    `      const message = \`[\${faultcode}] \${operationName}: \${faultstring}\`;`,
-    `      if (faultcode.startsWith('Client')) throw new MplusApiClientError(message, faultcode, xmlRequest, xmlResponse);`,
-    `      if (faultcode.startsWith('Server')) throw new MplusApiServerError(message, faultcode, xmlRequest, xmlResponse);`,
-    `      throw new MplusApiFaultError(message, faultcode, xmlRequest, xmlResponse);`,
+    `      throw faultToError(parsed.fault, operationName, xmlRequest, xmlResponse, requestId);`,
     `    }`,
     '',
     `    const responseData = parsed.data[responseElementName] as Record<string, unknown> | undefined;`,
@@ -89,6 +100,7 @@ export function emitClient(
     `        \`Missing response element '\${responseElementName}' in \${operationName} response\`,`,
     `        xmlRequest,`,
     `        xmlResponse,`,
+    `        { operationName, requestId },`,
     `      );`,
     `    }`,
     '',
@@ -99,6 +111,7 @@ export function emitClient(
     `        \`Failed to deserialize \${responseTypeName}: \${err}\`,`,
     `        xmlRequest,`,
     `        xmlResponse,`,
+    `        { operationName, requestId, cause: err },`,
     `      );`,
     `    }`,
     `  }`,
@@ -130,15 +143,16 @@ function emitClientMethod(
   const { paramStr, bodyCallStr } = buildMethodParams(inputElement, enumNames, listWrapperMap, primitiveWrapperMap);
   const allParams = paramStr ? `${paramStr}, options?: string | MplusRequestOptions` : `options?: string | MplusRequestOptions`;
 
-  // Requests extending IdempotentReq are safe to retry once they carry a key.
-  // Auto-generate one when the caller didn't, and tell the transport the call
-  // is idempotent so network errors can be retried without duplicating work.
+  // Requests extending IdempotentReq carry an idempotencyKey (auto-generated when
+  // omitted), and read-only get* operations are naturally idempotent — both are
+  // safe to retry on transient network and 502/503/504 gateway errors.
   const requestField =
     inputElement.fields.length === 1 && inputElement.fields[0].name === 'request' && !isPrimitive(inputElement.fields[0].tsType)
       ? inputElement.fields[0]
       : undefined;
   const requestCt = requestField ? complexTypeMap.get(requestField.tsType) : undefined;
-  const idempotent = requestCt?.fields.some((f) => f.name === 'idempotencyKey') ?? false;
+  const hasIdempotencyKey = requestCt?.fields.some((f) => f.name === 'idempotencyKey') ?? false;
+  const idempotent = hasIdempotencyKey || /^get[A-Z]/.test(name);
 
   let returnType = `T.${outputTsType}`;
   let singleFieldName: string | undefined;
@@ -171,16 +185,15 @@ function emitClientMethod(
 
   if (op.doc) lines.push(`  /** ${op.doc} */`);
   lines.push(`  async ${name}(${allParams}): Promise<${returnType}> {`);
-  if (idempotent) {
+  if (hasIdempotencyKey) {
     lines.push(`    request = { idempotencyKey: randomUUID(), ...request };`);
   }
-  lines.push(`    const bodyXml = ${bodyCallStr};`);
   if (singleFieldName) {
     lines.push(`    return (await this.call(`);
     lines.push(`      '${name}',`);
     lines.push(`      '${responseEl}',`);
     lines.push(`      '${outputTsType}',`);
-    lines.push(`      bodyXml,`);
+    lines.push(`      () => ${bodyCallStr},`);
     lines.push(`      D.deserialize${outputTsType},`);
     lines.push(`      ${idempotent},`);
     lines.push(`      options,`);
@@ -190,7 +203,7 @@ function emitClientMethod(
     lines.push(`      '${name}',`);
     lines.push(`      '${responseEl}',`);
     lines.push(`      '${outputTsType}',`);
-    lines.push(`      bodyXml,`);
+    lines.push(`      () => ${bodyCallStr},`);
     lines.push(`      D.deserialize${outputTsType},`);
     lines.push(`      ${idempotent},`);
     lines.push(`      options,`);

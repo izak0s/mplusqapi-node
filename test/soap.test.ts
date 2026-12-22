@@ -68,3 +68,22 @@ test('parseEnvelopeBody extracts SOAP faults with namespace stripped from faultc
 test('parseEnvelopeBody throws on missing SOAP body', () => {
   assert.throws(() => parseEnvelopeBody('<foo/>'), /Missing SOAP Body/);
 });
+
+test('parseEnvelopeBody preserves fault detail for both strings and nested XML', () => {
+  const stringDetail =
+    '<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/">' +
+    '<SOAP-ENV:Body><SOAP-ENV:Fault>' +
+    '<faultcode>SOAP-ENV:Client.BAD</faultcode><faultstring>Bad</faultstring><detail>field X invalid</detail>' +
+    '</SOAP-ENV:Fault></SOAP-ENV:Body></SOAP-ENV:Envelope>';
+  const p1 = parseEnvelopeBody(stringDetail);
+  assert.ok('fault' in p1 && p1.fault.detail === 'field X invalid');
+
+  const nestedDetail =
+    '<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/">' +
+    '<SOAP-ENV:Body><SOAP-ENV:Fault>' +
+    '<faultcode>SOAP-ENV:Server.ERR</faultcode><faultstring>Err</faultstring>' +
+    '<detail><reason>timeout</reason></detail>' +
+    '</SOAP-ENV:Fault></SOAP-ENV:Body></SOAP-ENV:Envelope>';
+  const p2 = parseEnvelopeBody(nestedDetail);
+  assert.ok('fault' in p2 && p2.fault.detail === JSON.stringify({ reason: 'timeout' }));
+});
